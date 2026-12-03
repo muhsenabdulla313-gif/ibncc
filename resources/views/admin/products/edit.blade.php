@@ -72,8 +72,13 @@
                         </div>
                         <div class="row">
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Category</label>
-                                <select name="category_id" class="form-select">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Category</label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-category" title="Create a new category without leaving this form">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="category_id" class="form-select js-searchable-select" data-placeholder="Search category by name...">
                                     <option value="">Select Category</option>
                                     @foreach($categories as $cat)
                                         <option value="{{ $cat->id }}" {{ old('category_id', $product->category_id) == $cat->id ? 'selected' : '' }}>
@@ -83,19 +88,38 @@
                                 </select>
                             </div>
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Brand</label>
-                                <select name="brand_id" class="form-select">
-                                    <option value="">Select Brand</option>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Brand</label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-brand" title="Create a new brand and assign it to the selected category">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="brand_id" class="form-select js-searchable-select" data-placeholder="Search brand...">
+                                    <option value="">Generic / Unbranded</option>
                                     @foreach($brands as $brand)
                                         <option value="{{ $brand->id }}" {{ old('brand_id', $product->brand_id) == $brand->id ? 'selected' : '' }}>
                                             {{ $brand->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                @if (!empty($hasInvalidBrand))
+                                    <div class="alert alert-warning py-1 px-2 mt-1 mb-0 small">
+                                        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                        Current brand <strong>{{ $product->brand?->name }}</strong> is inactive or not assigned to this category. Choose a valid brand or update brand categories.
+                                    </div>
+                                @endif
+                                <div id="adminBrandHint" class="form-text text-muted">
+                                    {{ $product->category_id ? ($brands->count() . ' brand(s) available for the selected category.') : 'Select a category first to view assigned brands.' }}
+                                </div>
                             </div>
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Unit <span class="text-danger">*</span></label>
-                                <select name="unit_id" class="form-select" required>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Unit <span class="text-danger">*</span></label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-unit" title="Create a new measurement unit">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="unit_id" class="form-select js-searchable-select" data-placeholder="Search unit..." required>
                                     @foreach($units as $unit)
                                         <option value="{{ $unit->id }}" {{ old('unit_id', $product->unit_id) == $unit->id ? 'selected' : '' }}>
                                             {{ $unit->name }}
@@ -115,27 +139,46 @@
                     </div>
                 </div>
 
+                @include('admin.products.partials.category-attributes-section')
+
                 {{-- Pricing & Stock Card --}}
                 <div class="card card-round mb-3">
-                    <div class="card-header"><h5 class="card-title mb-0">Pricing &amp; Stock</h5></div>
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="card-title mb-0">Pricing &amp; Stock</h5>
+                            <small class="text-muted">Choose whether all variants share one price or each variant has its own price.</small>
+                        </div>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Pricing Mode">
+                            <input type="radio" class="btn-check" name="pricing_mode" id="pmCommon" value="common" {{ old('pricing_mode', $pricingMode ?? 'common') === 'common' ? 'checked' : '' }}>
+                            <label class="btn btn-outline-primary" for="pmCommon">Same price for all variants</label>
+                            <input type="radio" class="btn-check" name="pricing_mode" id="pmVariant" value="variant" {{ old('pricing_mode', $pricingMode ?? 'common') === 'variant' ? 'checked' : '' }}>
+                            <label class="btn btn-outline-primary" for="pmVariant">Different price per variant</label>
+                        </div>
+                    </div>
                     <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
+                        <div id="variantPricingHint" class="alert alert-info py-2 px-3 small mb-3" {{ old('pricing_mode', $pricingMode ?? 'common') === 'variant' ? '' : 'hidden' }}>
+                            <i class="fa fa-info-circle me-1"></i>
+                            <strong>Variant-Specific Pricing Active:</strong> Edit Selling Price, MRP, and (for Wholesale) Volume Tiers directly on each variant row below.
+                        </div>
+                        <div class="row" id="commonPricingSection" {{ old('pricing_mode', $pricingMode ?? 'common') === 'variant' ? 'hidden' : '' }}>
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label fw-bold">Selling Price (₹) <span class="text-danger">*</span></label>
-                                <input type="number" step="0.01" name="price" class="form-control" value="{{ old('price', $price) }}" required>
+                                <input type="number" step="0.01" name="price" class="form-control" value="{{ old('price', $price) }}">
                             </div>
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label fw-bold">MRP (₹)</label>
                                 <input type="number" step="0.01" name="mrp" class="form-control" value="{{ old('mrp', $mrp) }}">
                             </div>
+                        </div>
+                        <div class="row">
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Stock Quantity</label>
+                                <label class="form-label fw-bold">Default Stock Quantity</label>
                                 <input type="number" name="stock" class="form-control" value="{{ old('stock', $stock) }}">
                             </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Offer / Discount Badge Text</label>
-                            <input type="text" name="offer_text" class="form-control" value="{{ old('offer_text', $product->offer_text) }}">
+                            <div class="col-md-8 mb-3">
+                                <label class="form-label fw-bold">Offer / Discount Badge Text</label>
+                                <input type="text" name="offer_text" class="form-control" value="{{ old('offer_text', $product->offer_text) }}">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -155,26 +198,21 @@
                                 <table class="table table-bordered align-middle mb-0">
                                     <thead class="table-light">
                                         <tr>
-                                            <th style="width: 25%;">Variant Image</th>
-                                            <th style="width: 20%;">Attributes</th>
-                                            <th style="width: 17%;">SKU</th>
-                                            <th style="width: 13%;">Price (₹)</th>
-                                            <th style="width: 13%;">MRP (₹)</th>
+                                            <th style="width: 24%;">Attributes</th>
+                                            <th style="width: 18%;">SKU</th>
+                                            <th class="vp-col" style="width: 13%;">Price (₹)</th>
+                                            <th class="vp-col" style="width: 13%;">MRP (₹)</th>
                                             <th style="width: 12%;">Stock</th>
+                                            <th class="vp-ws-col text-center" style="width: 10%;">Tiers</th>
+                                            <th style="width: 10%;" class="text-center">Remove</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @foreach($product->variants as $v)
+                                            @php
+                                                $vTiers = ($variantTiersMap ?? collect())->get($v->id, collect());
+                                            @endphp
                                             <tr>
-                                                <td>
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <img src="{{ $v->image_url }}" alt="" style="width: 46px; height: 46px; object-fit: cover; border-radius: 6px;" class="border p-1 bg-white flex-shrink-0">
-                                                        <div class="flex-grow-1">
-                                                            <input type="file" name="variant_images[{{ $v->id }}]" class="form-control form-control-sm" accept="image/*">
-                                                            <small class="text-muted" style="font-size: 0.72rem;">Replace this image</small>
-                                                        </div>
-                                                    </div>
-                                                </td>
                                                 <td>
                                                     @if($v->attributeValues->isNotEmpty())
                                                         <div class="d-flex flex-wrap gap-1">
@@ -202,14 +240,45 @@
                                                 <td>
                                                     <input type="text" name="variants[{{ $v->id }}][sku]" class="form-control form-control-sm" value="{{ old('variants.'.$v->id.'.sku', $v->sku) }}" placeholder="SKU">
                                                 </td>
-                                                <td>
+                                                <td class="vp-col">
                                                     <input type="number" step="0.01" min="0" name="variants[{{ $v->id }}][price]" class="form-control form-control-sm" value="{{ old('variants.'.$v->id.'.price', $v->price) }}" placeholder="Price">
                                                 </td>
-                                                <td>
+                                                <td class="vp-col">
                                                     <input type="number" step="0.01" min="0" name="variants[{{ $v->id }}][mrp]" class="form-control form-control-sm" value="{{ old('variants.'.$v->id.'.mrp', $v->mrp) }}" placeholder="MRP">
                                                 </td>
                                                 <td>
                                                     <input type="number" step="1" min="0" name="variants[{{ $v->id }}][stock]" class="form-control form-control-sm" value="{{ old('variants.'.$v->id.'.stock', (int) $v->stock) }}" placeholder="Qty">
+                                                </td>
+                                                <td class="vp-ws-col text-center">
+                                                    <button type="button" class="btn btn-xs btn-outline-warning btn-toggle-ex-tiers" data-vid="{{ $v->id }}">
+                                                        Tiers ({{ $vTiers->count() }})
+                                                    </button>
+                                                </td>
+                                                <td class="text-center">
+                                                    @if(!$v->is_default)
+                                                        <input type="checkbox" name="remove_variant_ids[]" value="{{ $v->id }}" class="form-check-input" title="Remove variant on save">
+                                                    @else
+                                                        <span class="text-muted small">—</span>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                            <tr id="exTiersRow_{{ $v->id }}" class="bg-light vp-ws-col" hidden>
+                                                <td colspan="7" class="p-2">
+                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                        <small class="fw-bold text-warning-emphasis">Wholesale Tiers for {{ $v->sku }}</small>
+                                                        <button type="button" class="btn btn-xs btn-outline-primary btn-add-vt-row" data-prefix="variant_tiers[{{ $v->id }}]">+ Add Tier</button>
+                                                    </div>
+                                                    <div class="vt-rows-wrap">
+                                                        @foreach($vTiers as $tIdx => $vt)
+                                                            <div class="d-flex gap-2 align-items-center mb-1 vt-row">
+                                                                <input type="hidden" name="variant_tiers[{{ $v->id }}][{{ $tIdx }}][id]" value="{{ $vt->id }}">
+                                                                <input type="number" min="1" step="1" name="variant_tiers[{{ $v->id }}][{{ $tIdx }}][min_qty]" class="form-control form-control-sm" value="{{ (int) $vt->min_qty }}" placeholder="Min Qty" style="width:110px">
+                                                                <input type="number" min="1" step="1" name="variant_tiers[{{ $v->id }}][{{ $tIdx }}][max_qty]" class="form-control form-control-sm" value="{{ $vt->max_qty !== null ? (int) $vt->max_qty : '' }}" placeholder="Max Qty (∞)" style="width:120px">
+                                                                <input type="number" min="0" step="0.01" name="variant_tiers[{{ $v->id }}][{{ $tIdx }}][price]" class="form-control form-control-sm" value="{{ $vt->price }}" placeholder="Price (₹)" style="width:120px">
+                                                                <button type="button" class="btn btn-xs btn-outline-danger btn-del-vt-row">&times;</button>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -219,6 +288,155 @@
                         </div>
                     </div>
                 @endif
+
+                {{-- Variant-Specific & Colour-Grouped Images + Add Variants --}}
+                <div class="card card-round mb-3">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0"><i class="fas fa-images text-primary me-2"></i>Variant Images &amp; Colour Galleries</h5>
+                            <small class="text-muted">Variants sharing the same colour share one image gallery across all sizes.</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddNewVariant">
+                            <i class="fa fa-plus me-1"></i> Add Variant
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        @if(!empty($colorGroups))
+                            <h6 class="fw-bold mb-2">Existing Colour Galleries</h6>
+                            @foreach($colorGroups as $optId => $group)
+                                @php
+                                    $cOpt = $group['option'];
+                                    $cLabel = $cOpt?->label ?? $cOpt?->value ?? ('Colour #' . $optId);
+                                    $cHex = $cOpt?->color_hex;
+                                    $cImgs = $group['images'];
+                                    $sizeLabels = $group['variants']->map(function ($gv) {
+                                        $nonColor = $gv->attributeValues->filter(fn ($av) => $av->attribute && $av->attribute->input_type !== 'color' && strtolower($av->attribute->name) !== 'color')
+                                            ->map(fn ($av) => $av->option?->label ?? $av->option?->value)
+                                            ->filter()->implode(' / ');
+                                        return $nonColor ?: ($gv->sku ?: 'Variant #' . $gv->id);
+                                    })->implode(', ');
+                                @endphp
+                                <div class="border rounded p-3 mb-3 adm-uploader-box" data-primary-radio="color_primary_choice_{{ $optId }}">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div>
+                                            <strong>
+                                                @if($cHex)
+                                                    <span class="adm-color-swatch me-1" style="background: {{ $cHex }};"></span>
+                                                @endif
+                                                {{ $cLabel }}
+                                            </strong>
+                                            <small class="text-muted d-block">Shared by: {{ $sizeLabels }}</small>
+                                        </div>
+                                        <span class="badge bg-light text-dark border">{{ $cImgs->count() }} existing</span>
+                                    </div>
+
+                                    @if($cImgs->isNotEmpty())
+                                        <div class="adm-img-grid adm-existing-grid mb-2">
+                                            @foreach($cImgs as $img)
+                                                @php
+                                                    $imgUrl = str_starts_with($img->path, 'http') ? $img->path : asset($img->path);
+                                                @endphp
+                                                <div class="adm-img-card {{ $img->is_primary ? 'is-primary' : '' }}">
+                                                    @if($img->is_primary)
+                                                        <span class="adm-img-badge">Primary</span>
+                                                    @endif
+                                                    <img src="{{ $imgUrl }}" alt="{{ $cLabel }}" onerror="this.src='{{ asset('assets/images/no-image.avif') }}'">
+                                                    <div class="adm-img-actions">
+                                                        <label class="mb-0 d-flex align-items-center gap-1" style="cursor:pointer;">
+                                                            <input type="radio" name="color_primary[{{ $optId }}]" class="adm-existing-primary-radio" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
+                                                            <span>Main</span>
+                                                        </label>
+                                                        <label class="mb-0 d-flex align-items-center gap-1 text-danger" style="cursor:pointer;" title="Mark to remove on save">
+                                                            <input type="checkbox" name="remove_image_ids[]" class="adm-remove-existing-chk" value="{{ $img->id }}">
+                                                            <span>Del</span>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
+                                    <input type="hidden" name="color_primary_new_index[{{ $optId }}]" class="adm-primary-new-index" value="">
+                                    <input type="file" name="color_images[{{ $optId }}][]" class="d-none adm-file-input" accept="image/*" multiple>
+                                    <div class="adm-dropzone">
+                                        <i class="fa fa-cloud-upload-alt text-primary me-1"></i>
+                                        <span class="small fw-semibold">Click or drop additional {{ $cLabel }} images here</span>
+                                    </div>
+                                    <div class="adm-img-grid adm-new-preview-grid"></div>
+                                </div>
+                            @endforeach
+                        @endif
+
+                        @php
+                            $showNonColor = $nonColorVariants->filter(fn ($nv) => !$nv->is_default || $nonColorVariants->count() > 1);
+                        @endphp
+                        @if($showNonColor->isNotEmpty())
+                            <h6 class="fw-bold mb-2">Other Variant Images</h6>
+                            @foreach($showNonColor as $nv)
+                                @php
+                                    $nvImgs = $nv->images->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])->values();
+                                    $nvTitle = $nv->attributeValues->map(fn ($av) => ($av->attribute?->name ?? '') . ': ' . ($av->option?->label ?? $av->option?->value ?? ''))->filter()->implode(', ') ?: ($nv->sku ?: 'Variant #' . $nv->id);
+                                @endphp
+                                <div class="border rounded p-3 mb-3 adm-uploader-box" data-primary-radio="var_primary_choice_{{ $nv->id }}">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <strong>{{ $nvTitle }}</strong>
+                                        <span class="badge bg-light text-dark border">{{ $nvImgs->count() }} existing</span>
+                                    </div>
+                                    @if($nvImgs->isNotEmpty())
+                                        <div class="adm-img-grid adm-existing-grid mb-2">
+                                            @foreach($nvImgs as $img)
+                                                @php $imgUrl = str_starts_with($img->path, 'http') ? $img->path : asset($img->path); @endphp
+                                                <div class="adm-img-card {{ $img->is_primary ? 'is-primary' : '' }}">
+                                                    @if($img->is_primary)
+                                                        <span class="adm-img-badge">Primary</span>
+                                                    @endif
+                                                    <img src="{{ $imgUrl }}" alt="" onerror="this.src='{{ asset('assets/images/no-image.avif') }}'">
+                                                    <div class="adm-img-actions">
+                                                        <label class="mb-0 d-flex align-items-center gap-1" style="cursor:pointer;">
+                                                            <input type="radio" name="variant_primary[{{ $nv->id }}]" class="adm-existing-primary-radio" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
+                                                            <span>Main</span>
+                                                        </label>
+                                                        <label class="mb-0 d-flex align-items-center gap-1 text-danger" style="cursor:pointer;">
+                                                            <input type="checkbox" name="remove_image_ids[]" class="adm-remove-existing-chk" value="{{ $img->id }}">
+                                                            <span>Del</span>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                    <input type="hidden" name="variant_primary_new_index[{{ $nv->id }}]" class="adm-primary-new-index" value="">
+                                    <input type="file" name="variant_multi_images[{{ $nv->id }}][]" class="d-none adm-file-input" accept="image/*" multiple>
+                                    <div class="adm-dropzone">
+                                        <i class="fa fa-cloud-upload-alt text-primary me-1"></i>
+                                        <span class="small fw-semibold">Click or drop images for {{ $nvTitle }}</span>
+                                    </div>
+                                    <div class="adm-img-grid adm-new-preview-grid"></div>
+                                </div>
+                            @endforeach
+                        @endif
+
+                        {{-- Add new variants dynamically --}}
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Add Colour</th>
+                                        <th>Size</th>
+                                        <th>SKU</th>
+                                        <th class="vp-col" style="width:110px">Price (₹)</th>
+                                        <th class="vp-col" style="width:110px">MRP (₹)</th>
+                                        <th style="width:90px">Stock</th>
+                                        <th class="vp-ws-col text-center" style="width:70px">Tiers</th>
+                                        <th style="width:45px"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="newVariantsTbody"></tbody>
+                            </table>
+                        </div>
+                        <div id="dynamicColorGalleries" class="mt-3"></div>
+                    </div>
+                </div>
 
                 {{-- Wholesale / Trading Specifications Card --}}
                 <div class="card card-round mb-3" id="wholesaleCard">
@@ -286,7 +504,7 @@
                                 <tbody>
                                     @php
                                         $oldTiers = old('tiers');
-                                        $dbTiers = $product->priceTiers ? $product->priceTiers->where('price_type', 'wholesale')->sortBy('min_qty')->values() : collect();
+                                        $dbTiers = $commonTiers ?? ($product->priceTiers ? $product->priceTiers->where('price_type', 'wholesale')->sortBy('min_qty')->values() : collect());
                                     @endphp
 
                                     @if(is_array($oldTiers) && count($oldTiers) > 0)
@@ -377,7 +595,7 @@
                     <div class="card-header"><h5 class="card-title mb-0">Seller / Vendor Assignment</h5></div>
                     <div class="card-body">
                         <label class="form-label fw-bold">Assigned Seller</label>
-                        <select name="user_id" class="form-select">
+                        <select name="user_id" class="form-select js-searchable-select" data-placeholder="Search seller by name or email...">
                             <option value="">Admin / In-House Store</option>
                             @foreach($sellers as $s)
                                 <option value="{{ $s->id }}" {{ old('user_id', $product->user_id) == $s->id ? 'selected' : '' }}>
@@ -445,21 +663,52 @@
                     </div>
                 </div>
 
-                {{-- Primary Image --}}
+                {{-- Product Gallery Images --}}
                 <div class="card card-round mb-3">
-                    <div class="card-header"><h5 class="card-title mb-0">Product Image</h5></div>
-                    <div class="card-body">
-                        <div class="text-center mb-3">
-                            <img src="{{ $curImg }}" alt="" style="max-height: 140px; border-radius: 8px;" class="border p-1">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">Product Gallery Images</h5>
+                        <span class="badge bg-light text-dark border">{{ ($generalImages ?? collect())->count() }} image(s)</span>
+                    </div>
+                    <div class="card-body adm-uploader-box" data-primary-radio="general_primary_choice">
+                        @if(($generalImages ?? collect())->isNotEmpty())
+                            <div class="adm-img-grid adm-existing-grid mb-3">
+                                @foreach($generalImages as $img)
+                                    @php
+                                        $imgUrl = str_starts_with($img->path, 'http') ? $img->path : asset($img->path);
+                                    @endphp
+                                    <div class="adm-img-card {{ $img->is_primary ? 'is-primary' : '' }}">
+                                        @if($img->is_primary)
+                                            <span class="adm-img-badge">Primary</span>
+                                        @endif
+                                        <img src="{{ $imgUrl }}" alt="{{ $product->title }}" onerror="this.src='{{ asset('assets/images/no-image.avif') }}'">
+                                        <div class="adm-img-actions">
+                                            <label class="mb-0 d-flex align-items-center gap-1" style="cursor:pointer;">
+                                                <input type="radio" name="primary_image_id" class="adm-existing-primary-radio" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
+                                                <span>Main</span>
+                                            </label>
+                                            <label class="mb-0 d-flex align-items-center gap-1 text-danger" style="cursor:pointer;" title="Mark to remove on save">
+                                                <input type="checkbox" name="remove_image_ids[]" class="adm-remove-existing-chk" value="{{ $img->id }}">
+                                                <span>Del</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        <input type="hidden" name="primary_new_index" class="adm-primary-new-index" value="">
+                        <input type="file" name="gallery_images[]" class="d-none adm-file-input" accept="image/*" multiple>
+                        <div class="adm-dropzone">
+                            <i class="fa fa-images fa-lg text-primary mb-1 d-block"></i>
+                            <div class="small fw-bold">Click or drag &amp; drop additional images</div>
+                            <small class="text-muted">Existing images are preserved unless marked Del.</small>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Replace with File</label>
-                            <input type="file" name="image" class="form-control" accept="image/*">
-                        </div>
-                        <div class="text-center my-2 text-muted fw-bold">OR</div>
-                        <div class="mb-3">
-                            <label class="form-label">Replace with Image URL</label>
-                            <input type="url" name="image_url" class="form-control" value="{{ old('image_url', str_starts_with($firstImg ?? '', 'http') ? $firstImg : '') }}" placeholder="https://images.unsplash.com/...">
+                        <div class="adm-img-grid adm-new-preview-grid"></div>
+
+                        <div class="text-center my-2 text-muted fw-bold small">OR</div>
+                        <div class="mb-0">
+                            <label class="form-label small">Image URL (Fallback)</label>
+                            <input type="url" name="image_url" class="form-control form-control-sm" value="{{ old('image_url', str_starts_with($firstImg ?? '', 'http') ? $firstImg : '') }}" placeholder="https://images.unsplash.com/...">
                         </div>
                     </div>
                 </div>
@@ -476,6 +725,7 @@
         </div>
     </form>
 </div>
+@include('admin.products.partials.quick-color-modal')
 @endsection
 
 @push('scripts')
@@ -530,24 +780,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    function updateSaleTypeUI() {
-        const saleType = document.querySelector('input[name="sale_type"]:checked')?.value || 'retail';
-        const wholesaleCard = document.getElementById('wholesaleCard');
-        const tiersCard = document.getElementById('tiersCard');
-        const notice = document.getElementById('retailNotice');
-
-        if (saleType === 'retail') {
-            if (notice) notice.classList.remove('d-none');
-            if (wholesaleCard) wholesaleCard.classList.remove('border', 'border-warning');
-            if (tiersCard) tiersCard.classList.remove('border', 'border-primary');
-        } else {
-            if (notice) notice.classList.add('d-none');
-            if (wholesaleCard) wholesaleCard.classList.add('border', 'border-warning');
-            if (tiersCard) tiersCard.classList.add('border', 'border-primary');
-        }
-    }
-    document.querySelectorAll('input[name="sale_type"]').forEach(r => r.addEventListener('change', updateSaleTypeUI));
-    updateSaleTypeUI();
 });
 </script>
+@include('admin.products.partials.brand-category-script')
+@include('admin.products.partials.image-gallery-script')
+@include('admin.products.partials.variant-color-galleries-script')
+@include('admin.products.partials.quick-create-modals')
 @endpush

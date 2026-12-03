@@ -24,6 +24,97 @@
     <link rel="stylesheet" href="{{ asset('asset/css/bootstrap.min.css') }}" />
     <link rel="stylesheet" href="{{ asset('asset/css/plugins.min.css') }}" />
     <link rel="stylesheet" href="{{ asset('asset/css/kaiadmin.min.css') }}" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+    <style>
+        .admin-pagination {
+            gap: 4px;
+        }
+        .admin-pagination .page-item .page-link {
+            min-width: 32px;
+            height: 32px;
+            padding: 0 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            border: 1px solid #dee2e6;
+            color: #495057;
+            background-color: #fff;
+            font-size: 0.85rem;
+            font-weight: 500;
+            line-height: 1;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .admin-pagination .page-item .page-link i {
+            font-size: 0.75rem;
+        }
+        .admin-pagination .page-item:not(.active):not(.disabled) .page-link:hover {
+            background-color: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #1572e8;
+        }
+        .admin-pagination .page-item.active .page-link {
+            background-color: #1572e8;
+            border-color: #1572e8;
+            color: #fff;
+            z-index: 1;
+        }
+        .admin-pagination .page-item.disabled .page-link {
+            background-color: #f8f9fa;
+            border-color: #e9ecef;
+            color: #adb5bd;
+            pointer-events: none;
+        }
+        /* Admin Searchable Select (Select2 Bootstrap 5 alignment) */
+        .select2-container {
+            width: 100% !important;
+        }
+        .select2-container--default .select2-selection--single {
+            height: calc(2.25rem + 2px);
+            padding: 0.375rem 0.75rem;
+            border: 1px solid #ebedf2;
+            border-radius: 0.375rem;
+            background-color: #fff;
+            display: flex;
+            align-items: center;
+        }
+        .select2-container--default .select2-selection--single .select2-selection__rendered {
+            color: #212529;
+            padding-left: 0;
+            padding-right: 1.5rem;
+            line-height: 1.5;
+        }
+        .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 100%;
+            right: 8px;
+        }
+        .select2-container--default.select2-container--focus .select2-selection--single,
+        .select2-container--default.select2-container--open .select2-selection--single {
+            border-color: #3e93ff;
+            outline: 0;
+        }
+        .select2-container--open {
+            z-index: 1065;
+        }
+        .select2-dropdown {
+            border-color: #dee2e6;
+            border-radius: 0.375rem;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+        }
+        .select2-search--dropdown .select2-search__field {
+            border: 1px solid #ced4da;
+            border-radius: 0.375rem;
+            padding: 0.35rem 0.6rem;
+            font-size: 0.875rem;
+        }
+        .select2-sm + .select2-container--default .select2-selection--single,
+        .form-select-sm + .select2-container--default .select2-selection--single {
+            height: calc(1.8125rem + 2px);
+            padding: 0.25rem 0.5rem;
+            font-size: 0.875rem;
+        }
+    </style>
+    @stack('styles')
 </head>
 
 <body>
@@ -33,8 +124,8 @@
             <div class="sidebar-logo">
                 <!-- Logo Header -->
                 <div class="logo-header" data-background-color="dark">
-                    <a href="index.html" class="logo">
-                        <img src="asset/img/kaiadmin/logo_light.svg" alt="navbar brand" class="navbar-brand"
+                    <a href="{{ route('admin.dashboard') }}" class="logo">
+                        <img src="{{ asset('asset/img/kaiadmin/logo_light.svg') }}" alt="navbar brand" class="navbar-brand"
                             height="20" />
                     </a>
                     <div class="nav-toggle">
@@ -71,6 +162,10 @@
                             <a href="{{ route('admin.products.index') }}">
                                 <i class="fas fa-box-open"></i>
                                 <p>Products</p>
+                                @php $pendingProds = \App\Models\Product::where('status', 'pending')->count(); @endphp
+                                @if($pendingProds > 0)
+                                    <span class="badge badge-warning">{{ $pendingProds }}</span>
+                                @endif
                             </a>
                         </li>
 
@@ -94,10 +189,92 @@
                             </a>
                         </li>
 
+                        <li class="nav-item {{ request()->routeIs('admin.reviews.*') ? 'active' : '' }}">
+                            <a href="{{ route('admin.reviews.index') }}">
+                                <i class="fa-solid fa-star-half-stroke"></i>
+                                <p>Product Reviews</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.brands.*') ? 'active' : '' }}">
+                            <a href="{{ route('admin.brands.index') }}">
+                                <i class="fas fa-trademark"></i>
+                                <p>Brands</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.brand-requests.*') ? 'active' : '' }}">
+                            <a href="{{ route('admin.brand-requests.index') }}">
+                                <i class="fas fa-inbox"></i>
+                                <p>Brand Requests
+                                @php $pendingBrReqs = \App\Models\BrandRequest::where('status','pending')->count(); @endphp
+                                @if($pendingBrReqs > 0)
+                                    <span class="badge badge-warning ml-1">{{ $pendingBrReqs }}</span>
+                                @endif
+                                </p>
+                            </a>
+                        </li>
+
                         <li class="nav-item {{ request()->routeIs('admin.banners.*') ? 'active' : '' }}">
                             <a href="{{ route('admin.banners.index') }}">
                                 <i class="fas fa-images"></i>
                                 <p>Hero Banners</p>
+                            </a>
+                        </li>
+
+                        {{-- Member Verification Management --}}
+                        <li class="nav-section">
+                            <span class="sidebar-mini-icon"><i class="fa fa-ellipsis-h"></i></span>
+                            <h4 class="text-section">Member Verification</h4>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.dashboard') ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.dashboard') }}">
+                                <i class="fas fa-user-shield"></i>
+                                <p>Verification Dashboard</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.applications*') && request('status', 'pending') === 'pending' ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.applications', ['status' => 'pending']) }}">
+                                <i class="fas fa-user-clock"></i>
+                                <p>Pending Applications</p>
+                                @php
+                                    $pendingMembersCount = \Illuminate\Support\Facades\Schema::hasColumn('users', 'approval_status')
+                                        ? \App\Models\User::where('approval_status', 'pending')->whereHas('role', fn ($r) => $r->where('name', 'member'))->count()
+                                        : 0;
+                                @endphp
+                                @if($pendingMembersCount > 0)
+                                    <span class="badge badge-warning">{{ $pendingMembersCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.applications') && request('status') === 'approved' ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.applications', ['status' => 'approved']) }}">
+                                <i class="fas fa-user-check"></i>
+                                <p>Approved Members</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.applications') && request('status') === 'rejected' ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.applications', ['status' => 'rejected']) }}">
+                                <i class="fas fa-user-times"></i>
+                                <p>Rejected Applications</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.staff.*') ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.staff.index') }}">
+                                <i class="fas fa-user-tie"></i>
+                                <p>Approval Staff</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item {{ request()->routeIs('admin.verification.parishes.*') ? 'active' : '' }}">
+                            <a href="{{ route('admin.verification.parishes.index') }}">
+                                <i class="fas fa-church"></i>
+                                <p>Parish Assignments</p>
                             </a>
                         </li>
 
@@ -152,8 +329,8 @@
                 <div class="main-header-logo">
                     <!-- Logo Header -->
                     <div class="logo-header" data-background-color="dark">
-                        <a href="index.html" class="logo">
-                            <img src="asset/img/kaiadmin/logo_light.svg" alt="navbar brand" class="navbar-brand"
+                        <a href="{{ route('admin.dashboard') }}" class="logo">
+                            <img src="{{ asset('asset/img/kaiadmin/logo_light.svg') }}" alt="navbar brand" class="navbar-brand"
                                 height="20" />
                         </a>
                         <div class="nav-toggle">
@@ -402,47 +579,35 @@
                                 <a class="dropdown-toggle profile-pic" data-bs-toggle="dropdown" href="#"
                                     aria-expanded="false">
                                     <div class="avatar-sm">
-                                        <img src="asset/img/profile.jpg" alt="..." class="avatar-img rounded-circle" />
+                                        <img src="{{ asset('asset/img/profile.jpg') }}" alt="..." class="avatar-img rounded-circle" />
                                     </div>
                                     <span class="profile-username">
                                         <span class="op-7">Hi,</span>
-                                        <span class="fw-bold">Admin</span>
+                                        <span class="fw-bold">{{ auth('admin')->user()?->name ?? 'Admin' }}</span>
                                     </span>
                                 </a>
                                 <ul class="dropdown-menu dropdown-user animated fadeIn">
                                     <div class="dropdown-user-scroll scrollbar-outer">
                                         <li>
-                                            <!--   <div class="user-box">
-                                                <div class="avatar-lg">
-                                                    <img src="asset/img/profile.jpg" alt="image profile"
-                                                        class="avatar-img rounded" />
-                                                </div>
-                                                <div class="u-text">
-                                                    <h4>Hizrian</h4>
-                                                    <p class="text-muted">hello@example.com</p>
-                                                    <a href="profile.html" class="btn btn-xs btn-secondary btn-sm">View
-                                                        Profile</a>
-                                                </div>
-                                            </div> -->
-                                        </li>
-                                        <li>
                                             <div class="dropdown-divider"></div>
-                                            <!-- <a class="dropdown-item" href="#">My Profile</a>
-                                            <a class="dropdown-item" href="#">My Balance</a>
-                                            <a class="dropdown-item" href="#">Inbox</a>
-                                            <div class="dropdown-divider"></div>
-                                            <a class="dropdown-item" href="#">Account Setting</a>
-                                            <div class="dropdown-divider"></div> -->
                                             <form method="POST" action="{{ route('admin.logout') }}">
                                                 @csrf
                                                 <button type="submit"
-                                                    class="dropdown-item border-0 bg-transparent w-100 text-start">
-                                                    Logout
+                                                    class="dropdown-item border-0 bg-transparent w-100 text-start text-danger">
+                                                    <i class="fas fa-sign-out-alt me-1"></i> Logout
                                                 </button>
                                             </form>
                                         </li>
                                     </div>
                                 </ul>
+                            </li>
+                            <li class="nav-item ms-2">
+                                <form method="POST" action="{{ route('admin.logout') }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-round" title="Logout Admin">
+                                        <i class="fas fa-sign-out-alt me-1"></i> Logout
+                                    </button>
+                                </form>
                             </li>
                         </ul>
                     </div>
@@ -550,7 +715,76 @@
     <script src="{{ asset('asset/js/core/bootstrap.min.js') }}"></script>
     <script src="{{ asset('asset/js/plugin/jquery-scrollbar/jquery.scrollbar.min.js') }}"></script>
     <script src="{{ asset('asset/js/kaiadmin.min.js') }}"></script>
+    <script src="{{ asset('asset/js/plugin/select2/select2.full.min.js') }}"></script>
+    <script>
+        (function ($) {
+            if (!$ || !$.fn || !$.fn.select2) return;
 
+            window.initAdminSearchableSelect = function (target, customOpts) {
+                var $els;
+                if (!target) {
+                    $els = $('select.js-searchable-select');
+                } else if (target instanceof Element || typeof target === 'string') {
+                    var $t = $(target);
+                    $els = $t.is('select') ? $t : $t.find('select.js-searchable-select');
+                } else {
+                    $els = $(target);
+                }
+
+                $els.each(function () {
+                    var $el = $(this);
+                    if ($el.data('select2')) {
+                        return; // prevent duplicate initialization
+                    }
+                    var $modal = $el.closest('.modal');
+                    var placeholder = $el.data('placeholder') || $el.find('option[value=""]').first().text() || 'Search & select...';
+                    var allowClear = $el.data('allow-clear') !== undefined
+                        ? Boolean($el.data('allow-clear'))
+                        : ($el.find('option[value=""]').length > 0 && !$el.prop('required'));
+
+                    var opts = $.extend({
+                        width: '100%',
+                        placeholder: placeholder,
+                        allowClear: allowClear,
+                        language: {
+                            noResults: function () { return 'No Results Found'; }
+                        }
+                    }, customOpts || {});
+
+                    if ($modal.length && !opts.dropdownParent) {
+                        opts.dropdownParent = $modal;
+                    }
+
+                    $el.select2(opts);
+                });
+            };
+
+            window.refreshAdminSearchableSelect = function (target) {
+                var $els = $(target);
+                $els.each(function () {
+                    var $el = $(this);
+                    if ($el.data('select2')) {
+                        $el.select2('destroy');
+                    }
+                    window.initAdminSearchableSelect($el);
+                });
+            };
+
+            // Ensure Select2 search input receives focus when opened (Bootstrap 5 modal compatibility)
+            $(document).on('select2:open', function () {
+                setTimeout(function () {
+                    var searchField = document.querySelector('.select2-container--open .select2-search__field');
+                    if (searchField) searchField.focus();
+                }, 10);
+            });
+
+            $(function () {
+                window.initAdminSearchableSelect();
+            });
+        })(window.jQuery);
+    </script>
+
+    @include('partials.notifications')
     @stack('scripts')
 </body>
 

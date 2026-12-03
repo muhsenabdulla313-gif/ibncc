@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\MemberApprovalService;
+use App\Services\OrderLinkingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -31,15 +33,19 @@ class RegisterController extends Controller
             'password' => 'required|string',
         ]);
 
-        $phone = $this->normalize('phone', $data['phone']);
-        $key   = 'login:' . $phone . '|' . $request->ip();
+        $rawLogin = trim((string) $data['phone']);
+        $isEmailLogin = str_contains($rawLogin, '@');
+        $identifier = $isEmailLogin ? $this->normalize('email', $rawLogin) : $this->normalize('phone', $rawLogin);
+        $key   = 'login:' . $identifier . '|' . $request->ip();
 
         if (RateLimiter::tooManyAttempts($key, self::LOGIN_MAX_TRIES)) {
             $secs = RateLimiter::availableIn($key);
             $this->reject('phone', "Too many attempts. Try again in {$secs} seconds.");
         }
 
-        $user = User::with('role')->where('phone', $phone)->first();
+        $user = $isEmailLogin
+            ? User::with('role')->where('email', $identifier)->first()
+            : User::with('role')->where('phone', $identifier)->first();
 
         if (! $user
             || ($user->role?->name === 'guest')
@@ -50,19 +56,41 @@ class RegisterController extends Controller
             $this->reject('phone', 'Invalid phone number or password.');
         }
 
+        // Enforce staff active status and member approval status before authenticating
+        if ($user->isApprover()) {
+            if (! $user->is_active) {
+                $this->reject('phone', 'Your staff account has been deactivated. Please contact the administration.');
+            }
+        } elseif (! $user->isAdmin()) {
+            if ($user->isPendingApproval()) {
+                $this->reject('phone', 'Your account is awaiting approval. Please wait until your parish verification is completed.');
+            }
+            if ($user->isRejectedApproval()) {
+                $msg = 'Your registration could not be approved. Please contact the administration for assistance.';
+                if (filled($user->rejection_reason)) {
+                    $msg .= ' Reason: ' . $user->rejection_reason;
+                }
+                $this->reject('phone', $msg);
+            }
+        }
+
         RateLimiter::clear($key);
 
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
+        $redirectUrl = $user->isApprover() ? route('staff.dashboard') : url('/');
+
         if ($request->expectsJson()) {
             return response()->json([
                 'message'  => 'Logged in.',
-                'redirect' => url('/'),
+                'redirect' => $redirectUrl,
             ]);
         }
 
-        return redirect()->route('trading');
+        return $user->isApprover()
+            ? redirect()->route('staff.dashboard')
+            : redirect()->route('trading');
     }
 
     // POST /register/otp/send   { type: phone|email, value }
@@ -112,6 +140,7 @@ public function verifyOtp(Request $r)
             return response()->json(['message' => 'This email is already registered.'], 422);
         }
         $user->forceFill(['email' => $email, 'email_verified_at' => now()])->save();
+        app(OrderLinkingService::class)->linkGuestOrdersToUser($user);
 
         return response()->json(['message' => 'Email verified.', 'email' => $email, 'verified' => true]);
     }
@@ -172,8 +201,15 @@ if ($isOther) {
 }
     $attributes = [
         'role_id'           => Role::where('name', 'member')->value('id'),
+        'approval_status'   => 'pending',
+        'is_active'         => true,
+        'approved_by'       => null,
+        'approved_at'       => null,
+        'rejected_by'       => null,
+        'rejected_at'       => null,
+        'rejection_reason'  => null,
         'name'              => $data['name'],
-        'parish_id'         => $data['parish_id'],
+        'parish_id'         => $parishId,
         'phone'             => $phone,
         'email'             => $email,
         'email_verified_at' => now(),
@@ -185,12 +221,24 @@ if ($isOther) {
 
     Cache::forget($verifiedKey);
 
-    Auth::login($user);
-    $request->session()->regenerate();
+    app(\App\Services\CartMergeService::class)->mergeSessionToUser($user);
+    app(OrderLinkingService::class)->linkGuestOrdersToUser($user);
+    app(MemberApprovalService::class)->notifyRegistrationSubmitted($user);
+
+    $user->load('parish.forane.diocese.rite');
+    $parishSummary = collect([
+        $user->parish?->name,
+        $user->parish?->forane?->name,
+        $user->parish?->forane?->diocese?->name,
+        $user->parish?->forane?->diocese?->rite?->name,
+    ])->filter()->implode(' › ');
+
+    $request->session()->flash('pending_parish', $parishSummary);
 
     return response()->json([
-        'message'  => 'Account created.',
-        'redirect' => url('/'),
+        'message'         => 'Your registration has been submitted successfully. Your account is currently under verification by your parish approval team.',
+        'approval_status' => 'pending',
+        'redirect'        => route('register.pending'),
     ], 201);
 }
 

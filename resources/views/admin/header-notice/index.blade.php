@@ -42,7 +42,7 @@
                                     <i class="fa fa-edit"></i>
                                 </button>
                                 <form method="POST" action="{{ route('admin.header-notice.destroy', $n) }}"
-                                    class="d-inline" onsubmit="return confirm('Delete this notice?')">
+                                    class="d-inline" data-confirm="Delete this notice?" data-confirm-title="Delete Notice?">
                                     @csrf
                                     @method('DELETE')
                                     <button class="btn btn-sm btn-danger"><i class="fa fa-trash"></i></button>

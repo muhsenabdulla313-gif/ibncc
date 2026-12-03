@@ -52,11 +52,11 @@
                 @if(request('type'))
                     <input type="hidden" name="type" value="{{ request('type') }}">
                 @endif
-                <div class="col-md-4">
-                    <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Search by title, SKU...">
+                <div class="col-md-3">
+                    <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Search title, SKU, brand, seller...">
                 </div>
                 <div class="col-md-3">
-                    <select name="category_id" class="form-select form-select-sm">
+                    <select name="category_id" class="form-select form-select-sm js-searchable-select" data-placeholder="All Categories">
                         <option value="">All Categories</option>
                         @foreach($categories as $cat)
                             <option value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>
@@ -66,15 +66,50 @@
                     </select>
                 </div>
                 <div class="col-md-2">
+                    <select name="brand_id" class="form-select form-select-sm js-searchable-select" data-placeholder="All Brands">
+                        <option value="">All Brands</option>
+                        @foreach($brands as $b)
+                            <option value="{{ $b->id }}" {{ request('brand_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="seller_id" class="form-select form-select-sm js-searchable-select" data-placeholder="All Sellers">
+                        <option value="">All Sellers</option>
+                        @foreach($sellers as $s)
+                            <option value="{{ $s->id }}" {{ request('seller_id') == $s->id ? 'selected' : '' }}>{{ $s->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <select name="status" class="form-select form-select-sm">
                         <option value="all">All Statuses</option>
                         <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
                         <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending</option>
                         <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
+                        <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                         <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Rejected</option>
                     </select>
                 </div>
-                <div class="col-md-3 d-flex gap-2">
+                <div class="col-md-3">
+                    <select name="stock_status" class="form-select form-select-sm">
+                        <option value="all">All Stock Statuses</option>
+                        <option value="in_stock" {{ request('stock_status') === 'in_stock' ? 'selected' : '' }}>In Stock</option>
+                        <option value="low_stock" {{ request('stock_status') === 'low_stock' ? 'selected' : '' }}>Low Stock (&le; 5)</option>
+                        <option value="out_of_stock" {{ request('stock_status') === 'out_of_stock' ? 'selected' : '' }}>Out of Stock</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select name="sort" class="form-select form-select-sm">
+                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>Sort: Newest First</option>
+                        <option value="oldest" {{ request('sort') === 'oldest' ? 'selected' : '' }}>Sort: Oldest First</option>
+                        <option value="title_asc" {{ request('sort') === 'title_asc' ? 'selected' : '' }}>Sort: Title A–Z</option>
+                        <option value="price_asc" {{ request('sort') === 'price_asc' ? 'selected' : '' }}>Sort: Price Low–High</option>
+                        <option value="price_desc" {{ request('sort') === 'price_desc' ? 'selected' : '' }}>Sort: Price High–Low</option>
+                        <option value="stock_asc" {{ request('sort') === 'stock_asc' ? 'selected' : '' }}>Sort: Stock Low–High</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2 ms-auto">
                     <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="fa fa-search me-1"></i> Filter</button>
                     <a href="{{ route('admin.products.index') }}" class="btn btn-sm btn-light">Reset</a>
                 </div>
@@ -126,7 +161,12 @@
                                 <a href="{{ route('admin.products.edit', $p->slug) }}" class="fw-bold text-dark text-decoration-none">
                                     {{ $p->title }}
                                 </a>
-                                <small class="text-muted d-block">SKU: {{ $sku }} &bull; Seller: <span class="fw-semibold text-secondary">{{ $p->seller?->name ?? 'Admin / In-House' }}</span></small>
+                                <small class="text-muted d-block">
+                                    SKU: {{ $sku }}
+                                    @if($p->brand) &bull; Brand: <span class="fw-semibold text-dark">{{ $p->brand->name }}</span> @endif
+                                    &bull; Seller: <span class="fw-semibold text-secondary">{{ $p->seller?->name ?? 'Admin / In-House' }}</span>
+                                    @if($p->created_at) &bull; {{ $p->created_at->format('d M Y') }} @endif
+                                </small>
                                 @if($p->offer_text)
                                     <span class="badge bg-light text-danger border mt-1">{{ $p->offer_text }}</span>
                                 @endif
@@ -205,7 +245,7 @@
                                 <a href="{{ route('admin.products.edit', $p->slug) }}" class="btn btn-sm btn-icon btn-info" title="Edit Product">
                                     <i class="fa fa-edit"></i>
                                 </a>
-                                <form method="POST" action="{{ route('admin.products.destroy', $p->slug) }}" class="d-inline" onsubmit="return confirm('Delete this product?')">
+                                <form method="POST" action="{{ route('admin.products.destroy', $p->slug) }}" class="d-inline" data-confirm="Delete this product? This action cannot be undone." data-confirm-title="Delete Product?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-icon btn-danger" title="Delete Product">

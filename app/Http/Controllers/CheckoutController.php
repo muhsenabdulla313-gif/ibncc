@@ -8,20 +8,22 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
-use App\Models\User;
+use App\Services\GuestEmailOtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class CheckoutController extends Controller
 {
     protected CartController $cartController;
+    protected GuestEmailOtpService $guestOtpService;
 
-    public function __construct(CartController $cartController)
+    public function __construct(CartController $cartController, GuestEmailOtpService $guestOtpService)
     {
         $this->cartController = $cartController;
+        $this->guestOtpService = $guestOtpService;
     }
 
     /**
@@ -103,16 +105,74 @@ class CheckoutController extends Controller
             }
         }
 
+        $isGuest = !Auth::check();
+        $verifiedGuestEmail = $isGuest ? session('checkout_verified_email') : null;
+        if ($isGuest && $verifiedGuestEmail && !$this->guestOtpService->isEmailVerified($request->session()->getId(), $verifiedGuestEmail)) {
+            $verifiedGuestEmail = null;
+        }
+
         return view('cart.checkout', [
-            'items'          => $processed['items'],
-            'subtotal'       => $processed['subtotal'],
-            'discount'       => $processed['discount'],
-            'total'          => $processed['total'],
-            'checkoutType'   => $checkoutType,
-            'defaultAddress' => $defaultAddress,
-            'savedAddresses' => $savedAddresses,
-            'user'           => $user,
+            'items'              => $processed['items'],
+            'subtotal'           => $processed['subtotal'],
+            'discount'           => $processed['discount'],
+            'total'              => $processed['total'],
+            'checkoutType'       => $checkoutType,
+            'defaultAddress'     => $defaultAddress,
+            'savedAddresses'     => $savedAddresses,
+            'user'               => $user,
+            'isGuest'            => $isGuest,
+            'verifiedGuestEmail' => $verifiedGuestEmail,
         ]);
+    }
+
+    /**
+     * Send 6-digit OTP to guest customer's email during checkout.
+     */
+    public function sendGuestOtp(Request $request)
+    {
+        if (Auth::check()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Authenticated users do not require guest email verification.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'email' => 'required|email|max:150',
+        ]);
+
+        $result = $this->guestOtpService->sendOtp(
+            $request->session()->getId(),
+            $validated['email']
+        );
+
+        return response()->json($result, $result['status']);
+    }
+
+    /**
+     * Verify 6-digit OTP for guest customer's email during checkout.
+     */
+    public function verifyGuestOtp(Request $request)
+    {
+        if (Auth::check()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Authenticated users do not require guest email verification.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'email' => 'required|email|max:150',
+            'otp'   => 'required|digits:6',
+        ]);
+
+        $result = $this->guestOtpService->verifyOtp(
+            $request->session()->getId(),
+            $validated['email'],
+            $validated['otp']
+        );
+
+        return response()->json($result, $result['status']);
     }
 
     /**
@@ -120,18 +180,45 @@ class CheckoutController extends Controller
      */
     public function process(Request $request)
     {
+        $isGuest = !Auth::check();
+
         $validated = $request->validate([
             'checkout_type' => 'required|string|in:cart,buy_now',
             'buyer_name'    => 'required|string|max:150',
             'buyer_phone'   => 'required|string|max:20',
-            'buyer_email'   => 'nullable|email|max:150',
+            'buyer_email'   => $isGuest ? 'required|email|max:150' : 'nullable|email|max:150',
             'street'        => 'required|string|max:300',
             'city'          => 'required|string|max:100',
             'state'         => 'nullable|string|max:100',
             'pin'           => 'nullable|string|max:20',
             'buyer_note'    => 'nullable|string|max:1000',
+        ], [
+            'buyer_email.required' => 'Please enter and verify your email address to place a guest order.',
         ]);
 
+        $sessionId = $request->session()->getId();
+        $normalizedEmail = !empty($validated['buyer_email'])
+            ? $this->guestOtpService->normalizeEmail($validated['buyer_email'])
+            : (Auth::user()?->email ? $this->guestOtpService->normalizeEmail(Auth::user()->email) : null);
+
+        // Enforce server-side guest email OTP verification
+        if ($isGuest) {
+            if (!$normalizedEmail || !$this->guestOtpService->isEmailVerified($sessionId, $normalizedEmail)) {
+                return back()
+                    ->withInput()
+                    ->with('error', 'Please verify your email address with the 6-digit OTP before placing your order.');
+            }
+        }
+
+        // Prevent duplicate orders from repeated submissions / double-clicks
+        $submitLock = Cache::lock("checkout_submit:{$sessionId}", 10);
+        if (!$submitLock->get()) {
+            return back()
+                ->withInput()
+                ->with('error', 'Your order is already being processed. Please wait a moment.');
+        }
+
+        try {
         $checkoutType = $validated['checkout_type'];
 
         if ($checkoutType === 'buy_now') {
@@ -146,11 +233,12 @@ class CheckoutController extends Controller
             if (Auth::check() && empty($rawItems)) {
                 $dbItems = CartItem::where('user_id', Auth::id())->get();
                 foreach ($dbItems as $dbItem) {
-                    $rawItems[$dbItem->variant_id] = [
+                    $mode = $dbItem->mode ?? 'retail';
+                    $rawItems[$dbItem->variant_id . ':' . $mode] = [
                         'product_id' => $dbItem->product_id,
                         'variant_id' => $dbItem->variant_id,
                         'qty'        => (float) $dbItem->qty,
-                        'mode'       => 'retail',
+                        'mode'       => $mode,
                     ];
                 }
             }
@@ -167,31 +255,8 @@ class CheckoutController extends Controller
                 ->with('error', 'The items in your order are no longer available.');
         }
 
-        // Determine buyer user ID for foreign key constraint
+        // Logged-in customer uses their actual ID; guest customer uses NULL (no dummy users)
         $buyerId = Auth::id();
-        if (!$buyerId) {
-            // Check if guest user already exists by phone or email
-            $existingUser = User::where('phone', $validated['buyer_phone'])
-                ->orWhere(function ($q) use ($validated) {
-                    if (!empty($validated['buyer_email'])) {
-                        $q->where('email', $validated['buyer_email']);
-                    }
-                })->first();
-
-            if ($existingUser) {
-                $buyerId = $existingUser->id;
-            } else {
-                // Create a guest user account
-                $guestUser = User::create([
-                    'role_id'  => 3, // guest role
-                    'name'     => $validated['buyer_name'],
-                    'phone'    => $validated['buyer_phone'],
-                    'email'    => $validated['buyer_email'] ?: ('guest_' . time() . '_' . Str::random(5) . '@cchub.local'),
-                    'password' => Hash::make(Str::random(24)),
-                ]);
-                $buyerId = $guestUser->id;
-            }
-        }
 
         $orderNo = 'ORD-' . date('Ymd') . '-' . strtoupper(Str::random(6));
 
@@ -202,7 +267,7 @@ class CheckoutController extends Controller
                 'buyer_id'         => $buyerId,
                 'buyer_name'       => $validated['buyer_name'],
                 'buyer_phone'      => $validated['buyer_phone'],
-                'buyer_email'      => $validated['buyer_email'] ?? null,
+                'buyer_email'      => $normalizedEmail,
                 'shipping_address' => [
                     'name'   => $validated['buyer_name'],
                     'phone'  => $validated['buyer_phone'],
@@ -281,8 +346,15 @@ class CheckoutController extends Controller
             }
         }
 
+        if ($isGuest) {
+            $this->guestOtpService->clearVerification($sessionId);
+        }
+
         return redirect()->route('order.success', $order->order_no)
             ->with('success', 'Your inquiry / order has been placed successfully!');
+        } finally {
+            $submitLock->release();
+        }
     }
 
     /**

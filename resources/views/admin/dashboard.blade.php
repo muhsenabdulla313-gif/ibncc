@@ -106,50 +106,86 @@
     {{-- QUICK STATS SUB-ROW --}}
     <div class="row mb-3">
         <div class="col-6 col-md-3">
-            <div class="card card-stats card-round p-3 mb-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted d-block small">Retail Products</span>
-                        <strong class="fs-5">{{ $retailProducts }}</strong>
+            <a href="{{ route('admin.products.index', ['status' => 'active']) }}" class="text-decoration-none">
+                <div class="card card-stats card-round p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted d-block small">Active / Inactive Products</span>
+                            <strong class="fs-5 text-success">{{ number_format($activeProducts) }}</strong>
+                            <small class="text-muted">/ {{ number_format($inactiveProducts) }}</small>
+                            @if($pendingProducts > 0)
+                                <span class="badge bg-warning text-dark ms-1">{{ $pendingProducts }} pending</span>
+                            @endif
+                        </div>
+                        <span class="badge bg-success"><i class="fas fa-check-circle"></i></span>
                     </div>
-                    <span class="badge bg-primary"><i class="fas fa-store"></i></span>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card card-stats card-round p-3 mb-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted d-block small">Trading Categories</span>
-                        <strong class="fs-5">{{ $tradingCategories }}</strong>
+            <a href="{{ route('admin.catalog.index') }}" class="text-decoration-none">
+                <div class="card card-stats card-round p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted d-block small">Categories / Brands</span>
+                            <strong class="fs-5 text-dark">{{ number_format($totalCategories) }}</strong>
+                            <small class="text-muted">/ {{ number_format($totalBrands) }} brands</small>
+                        </div>
+                        <span class="badge bg-warning"><i class="fas fa-layer-group"></i></span>
                     </div>
-                    <span class="badge bg-warning"><i class="fas fa-layer-group"></i></span>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card card-stats card-round p-3 mb-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted d-block small">Pending Orders</span>
-                        <strong class="fs-5 text-warning">{{ $placedOrders }}</strong>
+            <a href="{{ route('admin.users.index') }}" class="text-decoration-none">
+                <div class="card card-stats card-round p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted d-block small">Sellers / Customers</span>
+                            <strong class="fs-5 text-dark">{{ number_format($totalSellers) }}</strong>
+                            <small class="text-muted">/ {{ number_format($totalCustomers) }} users</small>
+                        </div>
+                        <span class="badge bg-primary"><i class="fas fa-users"></i></span>
                     </div>
-                    <span class="badge bg-danger"><i class="fas fa-clock"></i></span>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card card-stats card-round p-3 mb-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted d-block small">Active Banners</span>
-                        <strong class="fs-5">{{ $activeBanners }}</strong>
+            <a href="{{ route('admin.orders.index', ['status' => 'placed']) }}" class="text-decoration-none">
+                <div class="card card-stats card-round p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted d-block small">Pending / Completed Orders</span>
+                            <strong class="fs-5 text-warning">{{ number_format($placedOrders) }}</strong>
+                            <small class="text-muted">/ <span class="text-success fw-semibold">{{ number_format($completedOrders) }}</span></small>
+                        </div>
+                        <span class="badge bg-danger"><i class="fas fa-clock"></i></span>
                     </div>
-                    <span class="badge bg-info"><i class="fas fa-images"></i></span>
                 </div>
-            </div>
+            </a>
         </div>
     </div>
+
+    @if($pendingProducts > 0 || $pendingBrandRequests > 0 || $pendingReviews > 0)
+        <div class="alert alert-light border d-flex flex-wrap align-items-center gap-3 mb-3 py-2">
+            <span class="fw-bold text-dark small"><i class="fas fa-bell text-warning me-1"></i> Needs Attention:</span>
+            @if($pendingProducts > 0)
+                <a href="{{ route('admin.products.index', ['status' => 'pending']) }}" class="badge bg-warning text-dark text-decoration-none py-2 px-3">
+                    {{ $pendingProducts }} Pending Product(s)
+                </a>
+            @endif
+            @if($pendingBrandRequests > 0)
+                <a href="{{ route('admin.brand-requests.index') }}" class="badge bg-info text-white text-decoration-none py-2 px-3">
+                    {{ $pendingBrandRequests }} Brand Request(s)
+                </a>
+            @endif
+            @if($pendingReviews > 0)
+                <a href="{{ route('admin.reviews.index', ['status' => 'pending']) }}" class="badge bg-secondary text-white text-decoration-none py-2 px-3">
+                    {{ $pendingReviews }} Pending Review(s)
+                </a>
+            @endif
+        </div>
+    @endif
 
     {{-- RECENT ORDERS & PRODUCTS --}}
     <div class="row">
@@ -251,6 +287,53 @@
                                     </tr>
                                 @empty
                                     <tr><td colspan="3" class="text-center text-muted py-4">No products found.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- SELLER ACTIVITY --}}
+    <div class="row mt-3">
+        <div class="col-12">
+            <div class="card card-round">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h4 class="card-title mb-0"><i class="fas fa-store text-primary me-2"></i>Seller Activity</h4>
+                    <a href="{{ route('admin.products.index') }}" class="btn btn-sm btn-link">Browse All Products &rarr;</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Seller</th>
+                                    <th>Total Products</th>
+                                    <th>Active Listings</th>
+                                    <th>Order Items</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($topSellers as $seller)
+                                    <tr>
+                                        <td>
+                                            <strong>{{ $seller->name }}</strong>
+                                            <small class="text-muted d-block">{{ $seller->email ?: $seller->phone }}</small>
+                                        </td>
+                                        <td><span class="badge bg-light text-dark border">{{ $seller->products_count }}</span></td>
+                                        <td><span class="badge bg-success">{{ $seller->active_products_count }}</span></td>
+                                        <td><span class="badge bg-info">{{ $seller->orders_count }}</span></td>
+                                        <td class="text-end">
+                                            <a href="{{ route('admin.products.index', ['seller_id' => $seller->id]) }}" class="btn btn-xs btn-outline-primary">
+                                                View Products
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="text-center text-muted py-4">No seller activity recorded yet.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

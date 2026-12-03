@@ -1,4 +1,3 @@
-
 /* IBNCC modal validation – login, register, reset password, OTP.
    Include once, after the modals' HTML (before </body>). No HTML changes needed. */
 (() => {
@@ -8,6 +7,16 @@
   const PASS_RE  = /^(?=.*[A-Za-z])(?=.*\d).+$/;        // at least 1 letter + 1 number
 
   const $ = (id) => document.getElementById(id);
+
+  /* ---------- built-in CSS (no stylesheet needed) ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+    .field-error{display:block;color:#dc2626;font-size:.78rem;line-height:1.3;margin:.3rem .25rem 0;text-align:left}
+    .field-error[hidden]{display:none!important}
+    .has-error,.has-error input,.has-error select{border-color:#dc2626!important}
+    .has-error{box-shadow:0 0 0 1px #dc2626}
+  `;
+  document.head.appendChild(css);
 
   /* ---------- per-field config ---------- */
   const cfg = {

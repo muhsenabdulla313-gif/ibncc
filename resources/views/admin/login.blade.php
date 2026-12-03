@@ -283,6 +283,34 @@ body { margin: 0; }
 }
 
 .adlgn-footer { text-align: center; margin-top: 22px; font-size: 11.5px; color: rgba(255,255,255,0.35); }
+
+.adlgn-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    margin-bottom: 22px;
+}
+.adlgn-tab {
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.65);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.adlgn-tab:hover { color: #fff; }
+.adlgn-tab.is-active {
+    background: linear-gradient(135deg, #6a11cb, #2575fc);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(37,117,252,0.35);
+}
 </style>
 </head>
 <body>
@@ -294,6 +322,13 @@ body { margin: 0; }
     <div class="adlgn-grid"></div>
     <div id="adlgn-particles"></div>
 
+    @php
+        $currentTab = $activeTab ?? old('login_type', request('tab') === 'staff' ? 'staff' : 'admin');
+        if (!in_array($currentTab, ['admin', 'staff'], true)) {
+            $currentTab = 'admin';
+        }
+    @endphp
+
     <div class="adlgn-card">
 
         <div class="adlgn-brand">
@@ -302,25 +337,55 @@ body { margin: 0; }
                     <img src="{{ asset('assets/images/cchub/logo_ibncc.PNG') }}" alt="{{ config('app.name') }}">
                 </div>
             </div>
-            <h1>Admin Sign In</h1>
-            <p>{{ config('app.name', 'Dashboard') }} control panel</p>
+            <h1 id="adlgn-heading">{{ $currentTab === 'staff' ? 'Staff Sign In' : 'Admin Sign In' }}</h1>
+            <p id="adlgn-subtitle">{{ $currentTab === 'staff' ? 'Parish approval portal' : (config('app.name', 'Dashboard') . ' control panel') }}</p>
+        </div>
+
+        <div class="adlgn-tabs" role="tablist" aria-label="Login type">
+            <button type="button"
+                    class="adlgn-tab {{ $currentTab === 'admin' ? 'is-active' : '' }}"
+                    data-login-tab="admin"
+                    role="tab"
+                    aria-selected="{{ $currentTab === 'admin' ? 'true' : 'false' }}">
+                Admin Login
+            </button>
+            <button type="button"
+                    class="adlgn-tab {{ $currentTab === 'staff' ? 'is-active' : '' }}"
+                    data-login-tab="staff"
+                    role="tab"
+                    aria-selected="{{ $currentTab === 'staff' ? 'true' : 'false' }}">
+                Staff Login
+            </button>
         </div>
 
         @if ($errors->any())
             <div class="adlgn-error" id="adlgn-error">{{ $errors->first() }}</div>
         @endif
 
-      <form method="POST" action="{{ route('admin.login.submit') }}" novalidate>
-    @csrf
+        <form method="POST" action="{{ route('admin.login.submit') }}" id="adlgn-form" novalidate>
+            @csrf
+            <input type="hidden" name="login_type" id="adlgn-login-type" value="{{ $currentTab }}">
 
-            <div class="adlgn-field">
+            <div class="adlgn-field" id="adlgn-admin-wrap" @if($currentTab === 'staff') hidden @endif>
                 <label for="adlgn-email">Email address</label>
                 <div class="adlgn-input-group">
                     <span class="adlgn-icon">&#9993;</span>
                     <input type="email" id="adlgn-email" name="email" value="{{ old('email') }}"
                            placeholder="admin@example.com" maxlength="100"
                            autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false"
-                           required autofocus>
+                           @if($currentTab === 'admin') required autofocus @endif>
+                    <span class="adlgn-underline"></span>
+                </div>
+            </div>
+
+            <div class="adlgn-field" id="adlgn-staff-wrap" @if($currentTab !== 'staff') hidden @endif>
+                <label for="adlgn-staff-login">Email or Phone Number</label>
+                <div class="adlgn-input-group">
+                    <span class="adlgn-icon">&#128100;</span>
+                    <input type="text" id="adlgn-staff-login" name="staff_login" value="{{ old('staff_login') }}"
+                           placeholder="staff@example.com or 10-digit phone" maxlength="255"
+                           autocomplete="username" autocapitalize="off" spellcheck="false"
+                           @if($currentTab === 'staff') required autofocus @endif>
                     <span class="adlgn-underline"></span>
                 </div>
             </div>
@@ -344,7 +409,9 @@ body { margin: 0; }
                 <a href="#" class="adlgn-forgot">Forgot password?</a>
             </div>
 
-            <button type="submit" class="adlgn-btn">Sign in</button>
+            <button type="submit" class="adlgn-btn" id="adlgn-submit-btn">
+                {{ $currentTab === 'staff' ? 'Sign in as Staff' : 'Sign in as Admin' }}
+            </button>
         </form>
 
         <div class="adlgn-footer">
@@ -380,13 +447,48 @@ function adlgnTogglePass() {
     btn.textContent = show ? 'Hide' : 'Show';
 }
 
-// form validation
+// toggle tabs + form validation
 (function () {
-    const form  = document.getElementById('adlgn-form');
-    const email = document.getElementById('adlgn-email');
-    const pass  = document.getElementById('adlgn-password');
-    const btn   = form.querySelector('.adlgn-btn');
-    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const form       = document.getElementById('adlgn-form');
+    const loginType  = document.getElementById('adlgn-login-type');
+    const adminWrap  = document.getElementById('adlgn-admin-wrap');
+    const staffWrap  = document.getElementById('adlgn-staff-wrap');
+    const email      = document.getElementById('adlgn-email');
+    const staffInput = document.getElementById('adlgn-staff-login');
+    const pass       = document.getElementById('adlgn-password');
+    const btn        = document.getElementById('adlgn-submit-btn');
+    const heading    = document.getElementById('adlgn-heading');
+    const subtitle   = document.getElementById('adlgn-subtitle');
+    const tabs       = document.querySelectorAll('[data-login-tab]');
+    const appName    = @json(config('app.name', 'Dashboard'));
+    const EMAIL_RE   = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+    function setTab(mode) {
+        const isStaff = mode === 'staff';
+        loginType.value = isStaff ? 'staff' : 'admin';
+
+        tabs.forEach(t => {
+            const active = t.dataset.loginTab === loginType.value;
+            t.classList.toggle('is-active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        adminWrap.hidden = isStaff;
+        staffWrap.hidden = !isStaff;
+        email.required = !isStaff;
+        staffInput.required = isStaff;
+
+        heading.textContent = isStaff ? 'Staff Sign In' : 'Admin Sign In';
+        subtitle.textContent = isStaff ? 'Parish approval portal' : `${appName} control panel`;
+        btn.textContent = isStaff ? 'Sign in as Staff' : 'Sign in as Admin';
+
+        const err = document.getElementById('adlgn-error');
+        if (err) err.remove();
+
+        (isStaff ? staffInput : email).focus();
+    }
+
+    tabs.forEach(t => t.addEventListener('click', () => setTab(t.dataset.loginTab)));
 
     function showError(msg, field) {
         let box = document.getElementById('adlgn-error');
@@ -397,30 +499,37 @@ function adlgnTogglePass() {
             form.parentNode.insertBefore(box, form);
         }
         box.textContent = msg;
-        box.style.animation = 'none';   // restart the shake
+        box.style.animation = 'none';
         void box.offsetWidth;
         box.style.animation = '';
         field.focus();
     }
 
     form.addEventListener('submit', function (e) {
-        const em = email.value.trim();
+        const isStaff = loginType.value === 'staff';
         const pw = pass.value;
 
-        if (!em)                  { e.preventDefault(); return showError('Email is required.', email); }
-        if (!EMAIL_RE.test(em))   { e.preventDefault(); return showError('Enter a valid email address.', email); }
-        if (!pw.trim())           { e.preventDefault(); return showError('Password is required.', pass); }
-        if (pw.length < 6)        { e.preventDefault(); return showError('Password must be at least 6 characters.', pass); }
+        if (isStaff) {
+            const idVal = staffInput.value.trim();
+            if (!idVal) { e.preventDefault(); return showError('Email or phone number is required.', staffInput); }
+            staffInput.value = idVal;
+        } else {
+            const em = email.value.trim();
+            if (!em)                { e.preventDefault(); return showError('Email is required.', email); }
+            if (!EMAIL_RE.test(em)) { e.preventDefault(); return showError('Enter a valid email address.', email); }
+            email.value = em;
+        }
 
-        email.value = em;
-        btn.disabled = true;            // stop double submit
+        if (!pw.trim())   { e.preventDefault(); return showError('Password is required.', pass); }
+        if (pw.length < 6){ e.preventDefault(); return showError('Password must be at least 6 characters.', pass); }
+
+        btn.disabled = true;
         btn.textContent = 'Signing in…';
     });
 
-    // back button after a failed login
     window.addEventListener('pageshow', function () {
         btn.disabled = false;
-        btn.textContent = 'Sign in';
+        btn.textContent = loginType.value === 'staff' ? 'Sign in as Staff' : 'Sign in as Admin';
     });
 })();
 </script>

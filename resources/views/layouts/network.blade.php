@@ -593,6 +593,7 @@
     @endunless
 
     {{-- ===================== SCRIPTS ===================== --}}
+    @include('partials.notifications')
     <script src="{{ asset('js/script.js') }}"></script>
 
     {{-- Page specific scripts: child views override with @section('scripts'). Default = networking scripts --}}

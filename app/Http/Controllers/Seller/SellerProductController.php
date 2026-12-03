@@ -116,7 +116,7 @@ class SellerProductController extends Controller
         $data = $r->validate([
             'title'             => 'required|string|max:300',
             'category_id'       => 'required|integer|exists:categories,id',
-            'brand_name'        => 'nullable|string|max:120',
+            'brand_id'          => 'nullable|integer|exists:brands,id',
             'sale_type'         => 'required|in:retail,wholesale,both',
             'model_no'          => 'nullable|string|max:120',
             'sku'               => 'nullable|string|max:100',
@@ -150,9 +150,11 @@ class SellerProductController extends Controller
         if ($existing + count($newFiles) > 20) $this->fail('images', 'You can keep a maximum of 20 images per product.');
 
         $brandId = null;
-        if (filled($data['brand_name'] ?? null)) {
-            $name    = trim($data['brand_name']);
-            $brandId = Brand::firstOrCreate(['slug' => Str::slug($name) ?: md5($name)], ['name' => $name])->id;
+        if (!empty($data['brand_id'])) {
+            $brandId = (int) $data['brand_id'];
+            if (!Brand::isValidForCategory($brandId, $cat->id)) {
+                $this->fail('brand_id', 'Selected brand is not active or not assigned to the selected category.');
+            }
         }
 
         $submit = ($data['action'] ?? 'submit') === 'submit';

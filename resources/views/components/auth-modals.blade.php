@@ -42,6 +42,7 @@
         <a href="#forgot-password" class="login-forgot">Forgot Password?</a>
       </div>
       <p class="otp-error" id="loginError" hidden></p>
+      <p class="otp-success" id="loginSuccess" hidden></p>
       <button type="submit" class="login-submit">
         Login
         <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
@@ -53,6 +54,51 @@
         <i class="fa-solid fa-user-group" aria-hidden="true"></i>
         New Member? Register Here
       </a>
+    </form>
+
+    <div class="login-wave" aria-hidden="true">
+      <svg viewBox="0 0 420 72" preserveAspectRatio="none">
+        <path fill="#f3c43a" d="M0 26c48 22 86-16 138-4 54 12 78 36 132 26 50-8 82-30 150-6v30H0z" />
+        <path fill="#e8a31a" d="M0 42c58 16 92-14 150-4 56 10 88 26 142 14 48-10 72-6 128 10v10H0z" />
+        <path fill="#d97706" d="M0 58c72 10 112-8 182 2 56 8 92 12 238 2v10H0z" />
+      </svg>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="login-modal" id="forgotPasswordModal" aria-labelledby="forgot-password-title">
+  <div class="login-card">
+    <button type="button" class="login-modal-close" id="forgotPasswordModalClose" aria-label="Close forgot password">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+
+    <header class="login-card-head">
+      <span class="login-lock" aria-hidden="true">
+        <i class="fa-solid fa-envelope-open-text"></i>
+      </span>
+      <div>
+        <h2 id="forgot-password-title">Forgot Password</h2>
+        <p class="login-tagline">Enter your registered email to reset password</p>
+      </div>
+    </header>
+
+    <form class="login-form" id="forgotPasswordForm" method="POST" action="{{ route('password.email') }}">
+      @csrf
+      <div class="login-field">
+        <i class="fa-regular fa-envelope login-field-icon" aria-hidden="true"></i>
+        <label class="visually-hidden" for="forgotEmail">Registered Email Address</label>
+        <input id="forgotEmail" type="email" name="email" placeholder="Registered Email Address" autocomplete="email" required />
+      </div>
+
+      <p class="otp-error" id="forgotError" hidden></p>
+      <p class="otp-success" id="forgotSuccess" hidden></p>
+
+      <button type="submit" class="login-submit" id="forgotSubmitBtn">
+        Send Reset Link
+        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+      </button>
+
+      <a href="#login" class="otp-back-login" id="forgotBackLogin">Back to Login</a>
     </form>
 
     <div class="login-wave" aria-hidden="true">
@@ -233,54 +279,62 @@
         </div>
       </div>
 
+      <div class="register-field register-combo">
+        <i class="fa-solid fa-cross" aria-hidden="true"></i>
+        <div class="register-field-body">
+          <label for="registerRite">Rite</label>
+          <select id="registerRite" name="rite_id" data-child="registerDiocese" data-url="{{ url('lookups/dioceses') }}" required>
+            <option value="" disabled selected>Select your rite</option>
+            @foreach ($riteOptions as $rite)
+              <option value="{{ $rite->id }}">{{ $rite->name }}</option>
+            @endforeach
+          </select>
+        </div>
+        <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
+      </div>
 
+      <div class="register-field register-combo">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <div class="register-field-body">
+          <label for="registerDiocese">Diocese</label>
+          <select id="registerDiocese" name="diocese_id" data-child="registerForane" data-url="{{ url('lookups/foranes') }}" required>
+            <option value="" disabled selected>Select your diocese</option>
+          </select>
+        </div>
+        <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
+      </div>
 
-    <div class="register-field register-combo">
-  <i class="fa-solid fa-cross" aria-hidden="true"></i>
-  <div class="register-field-body">
-    <label for="registerRite">Rite</label>
-    <select id="registerRite" name="rite_id" data-child="registerDiocese" data-url="{{ url('lookups/dioceses') }}" required>
-      <option value="" disabled selected>Select your rite</option>
-      @foreach ($riteOptions as $rite)
-        <option value="{{ $rite->id }}">{{ $rite->name }}</option>
-      @endforeach
-    </select>
-  </div>
-  <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
-</div>
+      <div class="register-field register-combo">
+        <i class="fa-solid fa-landmark" aria-hidden="true"></i>
+        <div class="register-field-body">
+          <label for="registerForane">Forane</label>
+          <select id="registerForane" name="forane_id" data-child="registerParish" data-url="{{ url('lookups/parishes') }}" required>
+            <option value="" disabled selected>Select your forane</option>
+          </select>
+        </div>
+        <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
+      </div>
 
-<div class="register-field register-combo">
-  <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-  <div class="register-field-body">
-    <label for="registerDiocese">Diocese</label>
-    <select id="registerDiocese" name="diocese_id" data-child="registerForane" data-url="{{ url('lookups/foranes') }}" required>
-      <option value="" disabled selected>Select your diocese</option>
-    </select>
-  </div>
-  <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
-</div>
+      <div class="register-field register-combo">
+        <i class="fa-solid fa-church" aria-hidden="true"></i>
+        <div class="register-field-body">
+          <label for="registerParish">Parish</label>
+          <select id="registerParish" name="parish_id" required>
+            <option value="" disabled selected>Select your parish</option>
+          </select>
+        </div>
+        <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
+      </div>
 
-<div class="register-field register-combo">
-  <i class="fa-solid fa-landmark" aria-hidden="true"></i>
-  <div class="register-field-body">
-    <label for="registerForane">Forane</label>
-    <select id="registerForane" name="forane_id" data-child="registerParish" data-url="{{ url('lookups/parishes') }}" required>
-      <option value="" disabled selected>Select your forane</option>
-    </select>
-  </div>
-  <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
-</div>
-
-<div class="register-field register-combo">
-  <i class="fa-solid fa-church" aria-hidden="true"></i>
-  <div class="register-field-body">
-    <label for="registerParish">Parish</label>
-    <select id="registerParish" name="parish_id" required>
-      <option value="" disabled selected>Select your parish</option>
-    </select>
-  </div>
-  <i class="fa-solid fa-chevron-down register-chevron" aria-hidden="true"></i>
-</div>
+      {{-- shown only when "Other" is chosen in Parish --}}
+      <div class="register-field" id="registerParishOtherField" style="display:none">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+        <div class="register-field-body">
+          <label for="registerParishOther">Your Parish Name</label>
+          <input id="registerParishOther" type="text" name="parish_other" maxlength="150"
+            placeholder="Enter your parish name" autocomplete="off" />
+        </div>
+      </div>
 
       <div class="register-field">
         <i class="fa-solid fa-lock" aria-hidden="true"></i>
@@ -309,13 +363,13 @@
       </div>
 
       <div class="register-verify-group" data-verify-type="phone">
-      <div class="register-field">
-  <i class="fa-solid fa-phone" aria-hidden="true"></i>
-  <div class="register-field-body">
-    <label for="registerPhone">Phone Number</label>
-    <input id="registerPhone" type="tel" name="phone" placeholder="Enter your phone number" autocomplete="tel" required />
-  </div>
-</div>
+        <div class="register-field">
+          <i class="fa-solid fa-phone" aria-hidden="true"></i>
+          <div class="register-field-body">
+            <label for="registerPhone">Phone Number</label>
+            <input id="registerPhone" type="tel" name="phone" placeholder="Enter your phone number" autocomplete="tel" required />
+          </div>
+        </div>
         <div class="register-inline-otp" id="registerPhoneOtpPanel" hidden>
           <p class="register-inline-otp-hint">
             Enter the OTP sent to your phone number
@@ -337,8 +391,8 @@
         <div class="register-field register-field--verify" id="registerEmailField">
           <i class="fa-solid fa-envelope" aria-hidden="true"></i>
           <div class="register-field-body">
-           <label for="registerEmail">Email</label>
-<input id="registerEmail" type="email" name="email" placeholder="Enter your email address" autocomplete="email" required />
+            <label for="registerEmail">Email</label>
+            <input id="registerEmail" type="email" name="email" placeholder="Enter your email address" autocomplete="email" required />
           </div>
           <button type="button" class="register-verify-btn" id="registerEmailVerifyBtn" hidden>
             Verify
@@ -360,6 +414,7 @@
               Confirm
             </button>
           </div>
+          <p class="register-inline-otp-msg" id="registerEmailOtpMsg" hidden></p>
         </div>
       </div>
 
@@ -367,8 +422,6 @@
         <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
         Sign Up
       </button>
-
-    
 
       <p class="register-legal">
         By signing up, you agree to our<br />

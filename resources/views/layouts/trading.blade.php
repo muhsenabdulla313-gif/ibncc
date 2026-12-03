@@ -27,19 +27,17 @@
   <!-- Header -->
   <header class="site-header">
     <div class="header-inner">
-      <a href="index.html#home" class="brand" aria-label="IBNCC Home">
+  <a href="{{route('index')}}" class="brand" aria-label="IBNCC Home">
         <span class="brand-text">
-          <img src="assets/images/logo_full.png" alt="IBNCC logo" class="brand-logo" width="52" height="52" />
+          <img src="{{ asset('assets/images/logo_full.png') }}" alt="IBNCC logo" class="brand-logo" width="52" height="52" />
           <span class="brand-tagline"><span class="brand-tagline-line">AN INITIATIVE OF</span><span
               class="brand-tagline-line">CATHOLIC CONGRESS</span></span>
         </span>
       </a>
 
-      <form class="search-bar" role="search" action="#" method="get">
-        <input type="search" name="q" placeholder="Search for products, brands and more..." aria-label="Search" />
+      <form class="search-bar" role="search" action="{{ request()->routeIs('trading.products.*') ? route('trading.products.index') : route('products.index') }}" method="get">
+        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search for products, brands and more..." aria-label="Search" />
         <button type="submit" class="search-btn" aria-label="Submit search">
-
-        
           <i class="fa-solid fa-magnifying-glass"></i>
         </button>
       </form>
@@ -73,10 +71,9 @@
         @endauth
 
         @php
-          $cartBadgeCount = session()->has('cart') ? count(session('cart')) : 0;
-          if (auth()->check() && $cartBadgeCount === 0) {
-              $cartBadgeCount = \App\Models\CartItem::where('user_id', auth()->id())->count();
-          }
+          $cartBadgeCount = auth()->check()
+              ? \App\Models\CartItem::where('user_id', auth()->id())->count()
+              : (session()->has('cart') ? count(session('cart')) : 0);
         @endphp
 <a href="{{ route('wishlist.index') }}" class="icon-btn" aria-label="Wishlist"><i class="fa-regular fa-heart"></i></a>        <a href="{{ route('cart.index') }}" class="icon-btn cart-btn" aria-label="Shopping cart">
           <i class="fa-solid fa-cart-shopping"></i><span class="cart-badge">{{ $cartBadgeCount }}</span>
@@ -94,11 +91,11 @@
       <div class="container footer-grid">
         <div class="footer-brand">
           <div class="footer-brand-inner">
-            <img src="assets/images/logo_full.png" alt="IBNCC" width="56" height="56" />
+            <img src="{{ asset('assets/images/logo_full.png') }}" alt="IBNCC" width="56" height="56" />
             <div>
               <strong class="footer-tagline">International Business Network <br />
                 of Catholic Congress</strong>
-              <!-- <span>International Business Network</span> -->
+              
               <p>
                 A global platform connecting Catholic entrepreneurs,
                 professionals and organizations to collaborate, trade and grow
@@ -114,7 +111,7 @@
           <a href="#about"><span>About</span></a>
           <a href="#events"><span>Events</span></a>
           <a href="#networking"><span>Networking</span></a>
-          <a href="ch-trading.html"><span>Trading</span></a>
+          <a href="{{ route('trading') }}"><span>Trading</span></a>
         </div>
 
         <div class="footer-connect">
@@ -161,6 +158,7 @@
 
 
   @include('components.auth-modals')
+  @include('partials.notifications')
 
   <script>
     window.WISHLIST = {

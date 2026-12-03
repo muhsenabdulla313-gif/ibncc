@@ -27,12 +27,15 @@ new #[Layout('layouts.guest')] class extends Component
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
+        $validated['role_id'] = \App\Models\Role::where('name', 'member')->value('id');
+        $validated['approval_status'] = 'pending';
+        $validated['is_active'] = true;
 
         event(new Registered($user = User::create($validated)));
 
-        Auth::login($user);
+        app(\App\Services\MemberApprovalService::class)->notifyRegistrationSubmitted($user);
 
-        $this->redirect(route('dashboard', absolute: false), navigate: true);
+        $this->redirect(route('register.pending', absolute: false), navigate: false);
     }
 }; ?>
 

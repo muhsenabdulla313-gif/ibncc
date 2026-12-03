@@ -6,6 +6,42 @@ use Illuminate\Database\Eloquent\Model;
 
 class OrderItem extends Model
 {
+    public const STATUS_LABELS = [
+        'placed'           => 'Placed',
+        'contacted'        => 'Contacted',
+        'confirmed'        => 'Confirmed',
+        'processing'       => 'Processing',
+        'packed'           => 'Packed',
+        'shipped'          => 'Shipped',
+        'out_for_delivery' => 'Out for Delivery',
+        'delivered'        => 'Delivered',
+        'cancelled'        => 'Cancelled',
+        'returned'         => 'Returned',
+    ];
+
+    public const STATUS_TRANSITIONS = [
+        'placed'           => ['confirmed', 'cancelled'],
+        'contacted'        => ['confirmed', 'cancelled'],
+        'confirmed'        => ['processing', 'cancelled'],
+        'processing'       => ['packed', 'cancelled'],
+        'packed'           => ['shipped', 'cancelled'],
+        'shipped'          => ['out_for_delivery'],
+        'out_for_delivery' => ['delivered'],
+        'delivered'        => ['returned'],
+        'cancelled'        => [],
+        'returned'         => [],
+    ];
+
+    public static function statusLabel(string $status): string
+    {
+        return self::STATUS_LABELS[$status] ?? ucwords(str_replace('_', ' ', $status));
+    }
+
+    public static function allowedNextStatuses(string $currentStatus): array
+    {
+        return self::STATUS_TRANSITIONS[$currentStatus] ?? [];
+    }
+
     protected $fillable = [
         'order_id', 'product_id', 'variant_id', 'seller_id',
         'seller_name', 'seller_phone',
@@ -31,4 +67,5 @@ class OrderItem extends Model
     public function product() { return $this->belongsTo(Product::class); }
     public function variant() { return $this->belongsTo(ProductVariant::class, 'variant_id'); }
     public function seller()  { return $this->belongsTo(User::class, 'seller_id'); }
+    public function reviews() { return $this->hasMany(ProductReview::class); }
 }

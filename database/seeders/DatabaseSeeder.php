@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call(EventSeeder::class);
         $this->call(MarketplaceDemoSeeder::class);
         $this->call(MarketplaceCatalogSeeder::class);
+        $this->call(ProductReviewSeeder::class);
 
 
         User::firstOrCreate(

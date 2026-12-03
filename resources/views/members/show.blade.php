@@ -1,4 +1,4 @@
-{{-- resources/views/members/show.blade.php --}}
+
 @extends('layouts.network')
 
 @php
@@ -42,6 +42,113 @@
 @section('page_css')
   <link rel="stylesheet" href="{{ asset('css/cchub/ch-profile.css') }}" />
   <style>
+  .sd { position: relative; width: 100%; }
+.sd select { display: none; }
+.sd-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 11px 14px; border: 1px solid #d1d5db; border-radius: 10px;
+  background: #fff; color: #0f172a; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.sd-btn:hover { border-color: #94a3b8; }
+.sd.is-open .sd-btn, .sd-btn:focus-visible {
+  border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); outline: none;
+}
+.sd-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-label.is-placeholder { color: #94a3b8; }
+.sd-btn i { font-size: 12px; color: #64748b; transition: transform .2s; }
+.sd.is-open .sd-btn i { transform: rotate(180deg); }
+.sd.is-disabled .sd-btn { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+
+.sd-panel {
+  position: fixed; z-index: 9999; background: #fff;
+  border: 1px solid #e2e8f0; border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18); overflow: hidden;
+}
+.sd-panel[hidden] { display: none; }
+.sd-search { padding: 8px; border-bottom: 1px solid #f1f5f9; }
+.sd-search input {
+  width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px;
+  font: inherit; font-size: .9rem; outline: none;
+}
+.sd-search input:focus { border-color: #2563eb; }
+.sd-list { list-style: none; margin: 0; padding: 6px; max-height: 240px; overflow-y: auto; }
+.sd-list li {
+  padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: .95rem; color: #0f172a;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.sd-list li:hover, .sd-list li.is-active { background: #eff6ff; color: #1d4ed8; }
+.sd-list li.is-selected { font-weight: 600; background: #dbeafe; color: #1d4ed8; }
+.sd-list li.is-selected::after { content: "✓"; font-size: .8rem; }
+.sd-list li.sd-empty { color: #94a3b8; cursor: default; background: none; justify-content: center; }
+.sd-list::-webkit-scrollbar { width: 8px; }
+.sd-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+  .profile-cover { position: relative; }
+.profile-cover .profile-image-edit { z-index: 2; }
+
+/* empty state */
+.profile-cover-placeholder { display: none; }
+.profile-cover.is-empty img { display: none; }
+
+.profile-cover.is-empty .profile-cover-placeholder {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(135deg, #e2e8f0, #cbd5e1);
+  color: #64748b; font-weight: 600; text-align: center; padding: 0 16px;
+}
+/* delete button, sits left of the pencil */
+.cover-delete-btn {
+  position: absolute; top: 12px; right: 60px; z-index: 2;
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: rgba(15, 23, 42, .85); color: #fff; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.cover-delete-btn:hover { background: #dc2626; }
+.profile-cover.is-empty .cover-delete-btn { display: none; }
+
+/* tooltips (edit + delete), shown below the button */
+.profile-image-edit--cover[data-tip]::after,
+.cover-delete-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; top: calc(100% + 8px); right: 0;
+  background: #0f172a; color: #fff;
+  padding: 6px 10px; border-radius: 6px;
+  font-size: .8rem; font-weight: 500; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.profile-image-edit--cover[data-tip]:hover::after,
+.profile-image-edit--cover[data-tip]:focus-visible::after,
+.cover-delete-btn[data-tip]:hover::after,
+.cover-delete-btn[data-tip]:focus-visible::after { opacity: 1; }
+.profile-cover-placeholder i { font-size: 32px; }
+
+/* edit button: text label only when no cover */
+.cover-edit-label { display: none; }
+.profile-cover.is-empty .profile-image-edit--cover {
+  width: auto; height: auto;
+  padding: 10px 16px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 8px;
+  font-weight: 600; font-size: .9rem; white-space: nowrap;
+  animation: coverPulse 2s ease-in-out infinite;
+}
+.profile-cover.is-empty .cover-edit-label { display: inline; }
+@keyframes coverPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .45); }
+  50%      { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+}
+
+/* tooltip */
+.profile-image-edit--cover[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; right: calc(100% + 8px); top: 50%;
+  transform: translateY(-50%);
+  background: #0f172a; color: #fff;
+  padding: 6px 10px; border-radius: 6px;
+  font-size: .8rem; font-weight: 500; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.profile-image-edit--cover[data-tip]:hover::after,
+.profile-image-edit--cover[data-tip]:focus-visible::after { opacity: 1; }
     /* WhatsApp + Preferred Contact sit side by side in one row */
     .contact-pair {
       grid-column: 1 / -1;
@@ -335,18 +442,35 @@
 @section('page')
   <main class="profile-main">
     <section class="profile-banner-card" aria-labelledby="profile-name">
-      <div class="profile-cover">
-        <img id="profileCoverImage" src="{{ $p->cover_url }}" onerror="this.onerror=null;this.src='{{ $noImg }}'"
-          alt="Cover photo of {{ $user->name }}" />
-        @if ($isOwner)
-          <button type="button" class="profile-image-edit profile-image-edit--cover" id="editCoverImageBtn"
-            aria-label="Change cover image" title="Change cover image">
-            <i class="fa-solid fa-pen" aria-hidden="true"></i>
-          </button>
-          <input type="file" id="coverImageInput" class="profile-image-file-input" accept="image/*" tabindex="-1"
-            aria-hidden="true" />
-        @endif
-      </div>
+   @php $hasCover = filled($p->cover); @endphp
+<div class="profile-cover {{ $hasCover ? '' : 'is-empty' }}" id="profileCover">
+  <img id="profileCoverImage" @if ($hasCover) src="{{ $p->cover_url }}" @endif
+    alt="Cover photo of {{ $user->name }}" />
+
+  <div class="profile-cover-placeholder" aria-hidden="true">
+    <i class="fa-regular fa-image"></i>
+    <span>{{ $isOwner ? 'No cover photo yet' : 'No cover photo' }}</span>
+  </div>
+
+  @if ($isOwner)
+    <button type="button" class="profile-image-edit profile-image-edit--cover" id="editCoverImageBtn"
+      data-tip="{{ $hasCover ? 'Change cover photo' : 'Add cover photo' }}"
+      aria-label="{{ $hasCover ? 'Change cover image' : 'Add cover image' }}">
+      <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      <span class="cover-edit-label">Add cover image</span>
+    </button>
+
+    <button type="button" class="cover-delete-btn" id="deleteCoverImageBtn"
+      data-tip="Delete cover photo" aria-label="Delete cover image">
+      <i class="fa-solid fa-trash" aria-hidden="true"></i>
+    </button>
+
+    <input type="file" id="coverImageInput" class="profile-image-file-input" accept="image/*" tabindex="-1"
+      aria-hidden="true" />
+  @endif
+
+  
+</div>
 
       <div class="profile-identity">
         <div class="profile-photo-wrap">
@@ -418,34 +542,50 @@
                 <dl class="detail-grid">
                   <div>
                     <dt>Rite</dt>
-                    <dd>{{ $user->rite_name ?: 'Not provided' }}</dd>
+                    <dd>{{ $user->rite_name ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Diocese</dt>
-                    <dd>{{ $user->diocese_name ?: 'Not provided' }}</dd>
+                    <dd>{{ $user->diocese_name ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Forane</dt>
-                    <dd>{{ $user->forane_name ?: 'Not provided' }}</dd>
+                    <dd>{{ $user->forane_name ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Parish</dt>
-                    <dd>{{ $user->parish?->name ?: 'Not provided' }}</dd>
+                    <dd>{{ $user->parish?->name ?: 'Add yours' }}</dd>
                   </div>
                 </dl>
                 @if ($isOwner)
-                  <form class="detail-edit-form" data-section="church" hidden>
-                    <div class="detail-edit-grid">
-                      @include('members._edit-field', ['idx' => 0, 'field' => 'rite', 'label' => 'Rite', 'value' => $user->rite_name, 'options' => $o('rites')])
-                      @include('members._edit-field', ['idx' => 1, 'field' => 'diocese', 'label' => 'Diocese', 'value' => $user->diocese_name, 'options' => $o('dioceses')])
-                      @include('members._edit-field', ['idx' => 2, 'field' => 'forane', 'label' => 'Forane', 'value' => $user->forane_name, 'options' => $o('foranes')])
-                      @include('members._edit-field', ['idx' => 3, 'field' => 'parish', 'label' => 'Parish', 'value' => $user->parish?->name, 'options' => $o('parishes')])
-                    </div>
-                    <div class="detail-edit-actions">
-                      <button type="button" class="sidebar-btn-secondary" data-edit-cancel>Cancel</button>
-                      <button type="submit" class="sidebar-btn-primary">Save</button>
-                    </div>
-                  </form>
+                 <form class="detail-edit-form" data-section="church" hidden>
+  <div class="detail-edit-grid">
+   @foreach ([
+  ['rite', 'Rite', $user->rite_name],
+  ['diocese', 'Diocese', $user->diocese_name],
+  ['forane', 'Forane', $user->forane_name],
+  ['parish', 'Parish', $user->parish?->name],
+] as $i => [$f, $label, $val])
+  <div class="edit-field" data-idx="{{ $i }}">
+    <label for="church-{{ $f }}">{{ $label }}</label>
+    <div class="detail-input-wrap">
+      <select id="church-{{ $f }}" name="{{ $f }}" data-field="{{ $f }}" data-idx="{{ $i }}"
+        data-current="{{ $val }}"
+        style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font:inherit;">
+        <option value="">Select {{ strtolower($label) }}</option>
+      </select>
+      <input type="text" class="church-other-input" data-other-for="{{ $f }}" maxlength="100"
+        placeholder="Enter your {{ strtolower($label) }}" hidden
+        style="width:100%;margin-top:8px;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font:inherit;" />
+    </div>
+  </div>
+@endforeach
+  </div>
+  <div class="detail-edit-actions">
+    <button type="button" class="sidebar-btn-secondary" data-edit-cancel>Cancel</button>
+    <button type="submit" class="sidebar-btn-primary">Save</button>
+  </div>
+</form>
                 @endif
               </div>
             </details>
@@ -470,17 +610,17 @@
                   @if ($isOwner)
                     <div>
                       <dt>Date of Birth</dt>
-                      <dd>{{ $p->dob ? $p->dob->format('j F Y') : 'Not provided' }}</dd>
+                      <dd>{{ $p->dob ? $p->dob->format('j F Y') : 'Add yours' }}</dd>
                     </div>
                   @endif
                   <div>
                     <dt>Gender</dt>
-                    <dd>{{ $p->gender ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->gender ?: 'Add yours' }}</dd>
                   </div>
                   @if ($isOwner)
                     <div>
                       <dt>Blood Group</dt>
-                      <dd>{{ $p->blood_group ?: 'Not provided' }}</dd>
+                      <dd>{{ $p->blood_group ?: 'Add yours' }}</dd>
                     </div>
                   @endif
                 </dl>
@@ -520,15 +660,15 @@
                   </div>
                   <div>
                     <dt>Email</dt>
-                    <dd>{{ $user->email ?: 'Not provided' }}</dd>
+                    <dd>{{ $user->email ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>WhatsApp</dt>
-                    <dd>{{ $p->whatsapp ? '+91 ' . $p->whatsapp : 'Not provided' }}</dd>
+                    <dd>{{ $p->whatsapp ? '+91 ' . $p->whatsapp : 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Preferred Contact</dt>
-                    <dd>{{ ['call' => 'Call', 'whatsapp' => 'WhatsApp', 'both' => 'Both'][strtolower(trim((string) ($p->preferred_contact ?? '')))] ?? 'Not provided' }}</dd>
+                    <dd>{{ ['call' => 'Call', 'whatsapp' => 'WhatsApp', 'both' => 'Both'][strtolower(trim((string) ($p->preferred_contact ?? '')))] ?? 'Add yours' }}</dd>
                   </div>
                 </dl>
                 @if ($isOwner)
@@ -621,41 +761,41 @@
                   @include('members._detail-actions', ['label' => $a['label'], 'key' => $a['key']])
                 </summary>
                 <div class="detail-content">
-                  <dl class="detail-grid">
-                    <div>
-                      <dt>House / Street</dt>
-                      <dd>{{ $a['addr']?->house ?: 'Not provided' }}</dd>
-                    </div>
-                    <div>
-                      <dt>City</dt>
-                      <dd>{{ $a['addr']?->district?->name ?: 'Not provided' }}</dd>
-                    </div>
-                    <div>
-                      <dt>State</dt>
-                      <dd>{{ $a['addr']?->state?->name ?: 'Not provided' }}</dd>
-                    </div>
-                    <div>
-                      <dt>Country</dt>
-                      <dd>{{ $a['addr']?->country?->name ?: 'Not provided' }}</dd>
-                    </div>
-                    <div>
-                      <dt>PIN</dt>
-                      <dd>{{ $a['addr']?->pin ?: 'Not provided' }}</dd>
-                    </div>
-                  </dl>
-                  <form class="detail-edit-form" data-section="{{ $a['key'] }}" hidden>
-                    <div class="detail-edit-grid">
-                      @include('members._edit-field', ['idx' => 0, 'field' => 'house', 'label' => 'House / Street', 'value' => $a['addr']?->house])
-                      @include('members._edit-field', ['idx' => 1, 'field' => 'district', 'label' => 'City', 'value' => $a['addr']?->district?->name, 'options' => $o('districts')])
-                      @include('members._edit-field', ['idx' => 2, 'field' => 'state', 'label' => 'State', 'value' => $a['addr']?->state?->name, 'options' => $o('states')])
-                      @include('members._edit-field', ['idx' => 3, 'field' => 'country', 'label' => 'Country', 'value' => $a['addr']?->country?->name, 'options' => $o('countries')])
-                      @include('members._edit-field', ['idx' => 4, 'field' => 'pin', 'label' => 'PIN', 'value' => $a['addr']?->pin])
-                    </div>
-                    <div class="detail-edit-actions">
-                      <button type="button" class="sidebar-btn-secondary" data-edit-cancel>Cancel</button>
-                      <button type="submit" class="sidebar-btn-primary">Save</button>
-                    </div>
-                  </form>
+                 <dl class="detail-grid">
+  <div><dt>House / Street</dt><dd>{{ $a['addr']?->house ?: 'Add yours' }}</dd></div>
+  <div><dt>Country</dt><dd>{{ $a['addr']?->country?->name ?: 'Add yours' }}</dd></div>
+  <div><dt>State</dt><dd>{{ $a['addr']?->state?->name ?: 'Add yours' }}</dd></div>
+  <div><dt>City</dt><dd>{{ $a['addr']?->district?->name ?: 'Add yours' }}</dd></div>
+  <div><dt>PIN</dt><dd>{{ $a['addr']?->pin ?: 'Add yours' }}</dd></div>
+</dl>
+<form class="detail-edit-form" data-section="{{ $a['key'] }}" data-geo-form hidden>
+  <div class="detail-edit-grid">
+    @include('members._edit-field', ['idx' => 0, 'field' => 'house', 'label' => 'House / Street', 'value' => $a['addr']?->house])
+
+    @foreach ([
+      [1, 'country', 'Country', $a['addr']?->country?->name],
+      [2, 'state', 'State', $a['addr']?->state?->name],
+      [3, 'district', 'City', $a['addr']?->district?->name],
+    ] as [$i, $f, $label, $val])
+      <div class="edit-field" data-idx="{{ $i }}">
+        <label for="{{ $a['key'] }}-{{ $f }}">{{ $label }}</label>
+        <div class="detail-input-wrap">
+          <select id="{{ $a['key'] }}-{{ $f }}" name="{{ $f }}" data-field="{{ $f }}" data-idx="{{ $i }}"
+            data-current="{{ $val }}"
+            style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font:inherit;">
+            <option value="">Select {{ strtolower($label) }}</option>
+          </select>
+        </div>
+      </div>
+    @endforeach
+
+    @include('members._edit-field', ['idx' => 4, 'field' => 'pin', 'label' => 'PIN', 'value' => $a['addr']?->pin])
+  </div>
+  <div class="detail-edit-actions">
+    <button type="button" class="sidebar-btn-secondary" data-edit-cancel>Cancel</button>
+    <button type="submit" class="sidebar-btn-primary">Save</button>
+  </div>
+</form>
                 </div>
               </details>
             @endforeach
@@ -675,19 +815,19 @@
                 <dl class="detail-grid">
                   <div>
                     <dt>Status</dt>
-                    <dd>{{ $p->employment_status ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->employment_status ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Organization</dt>
-                    <dd>{{ $p->organization ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->organization ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Work Mode</dt>
-                    <dd>{{ $p->work_mode ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->work_mode ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Experience</dt>
-                    <dd>{{ $p->experience_years ? $p->experience_years . ' years' : 'Not provided' }}</dd>
+                    <dd>{{ $p->experience_years ? $p->experience_years . ' years' : 'Add yours' }}</dd>
                   </div>
                 </dl>
                 @if ($isOwner)
@@ -722,11 +862,11 @@
                 <dl class="detail-grid">
                   <div>
                     <dt>Job Category</dt>
-                    <dd>{{ $p->job?->category?->name ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->job?->category?->name ?: 'Add yours' }}</dd>
                   </div>
                   <div>
                     <dt>Job</dt>
-                    <dd>{{ $p->job?->name ?: 'Not provided' }}</dd>
+                    <dd>{{ $p->job?->name ?: 'Add yours' }}</dd>
                   </div>
                 </dl>
                 @if ($isOwner)
@@ -805,10 +945,18 @@
                 <input type="text" name="name" value="{{ $user->name }}" maxlength="100" 
                   autocomplete="name" />
               </label>
-              <label>
-                <span>Profession</span>
-                <input type="text" name="role" value="{{ $p->job?->name }}" maxlength="100" />
-              </label>
+            <label>
+  <span>Profession</span>
+  <input type="text" maxlength="100" readonly tabindex="-1"
+    style="background:#f1f5f9;color:#64748b;cursor:not-allowed;"
+    placeholder="Please fill your Job Details"
+    value="{{ $p->job?->name }}" />
+</label>
+<p style="font-size:.85rem;color:#64748b;margin:-4px 0 8px;">
+  Profession comes from your Job Details. To change it, update your
+  <a href="#job-details" style="color:#2563eb;font-weight:600;text-decoration:underline;"
+    onclick="var d=document.querySelector('details[data-section=job]');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});}return false;">Job Details</a>.
+</p>
               <label>
                 <span>Bio</span>
                 <textarea name="bio" rows="3" maxlength="300">{{ $p->about }}</textarea>
@@ -821,15 +969,24 @@
                 </select>
               </label>
               <label>
-                <span>Location</span>
-                <input type="text" name="location" maxlength="100"
-                  value="{{ collect([$present?->district?->name, $present?->state?->name])->filter()->implode(', ') }}" />
-              </label>
-              <label>
-                <span>District</span>
-                <input type="text" name="district" maxlength="100"
-                  value="{{ $present?->district ? $present->district->name . ' District' : '' }}" />
-              </label>
+  <span>Location</span>
+  <input type="text" maxlength="100" readonly tabindex="-1"
+    style="background:#f1f5f9;color:#64748b;cursor:not-allowed;"
+    placeholder="Please fill your Present Address"
+    value="{{ collect([$present?->district?->name, $present?->state?->name])->filter()->implode(', ') }}" />
+</label>
+<label>
+  <span>District</span>
+  <input type="text" maxlength="100" readonly tabindex="-1"
+    style="background:#f1f5f9;color:#64748b;cursor:not-allowed;"
+    placeholder="Please fill your Present Address"
+    value="{{ $present?->district ? $present->district->name . ' District' : '' }}" />
+</label>
+<p style="font-size:.85rem;color:#64748b;margin:-4px 0 8px;">
+  Location and District come from your Present Address. To change them, update your
+  <a href="#present-address" style="color:#2563eb;font-weight:600;text-decoration:underline;"
+    onclick="var d=document.querySelector('details[data-section=present]');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});}return false;">Present Address</a>.
+</p>
               @php
                 $briefPhoneDigits = preg_replace('/\D+/', '', (string) $user->phone);
                 $briefPhoneDigits = strlen($briefPhoneDigits) > 10 ? substr($briefPhoneDigits, -10) : $briefPhoneDigits;
@@ -968,7 +1125,7 @@
                             <span>{{ $m->presentAddress?->district ? $m->presentAddress->district->name . ' District' : '' }}</span>
                           @else
                             <strong>Location not added yet</strong>
-                            <span>Present address not provided</span>
+                            <span>Present address Add yours</span>
                           @endif
                         </div>
                       </div>
@@ -1109,10 +1266,17 @@
       @if ($user->galleryImages->isNotEmpty())
         <div class="gallery-grid">
           @foreach ($user->galleryImages as $g)
-            <figure class="gallery-item">
-              <img src="{{ asset('storage/' . $g->path) }}" onerror="this.onerror=null;this.src='{{ $noImg }}'"
-                alt="{{ $g->title ?: 'Gallery image ' . $loop->iteration }}" />
-            </figure>
+         <figure class="gallery-item" data-id="{{ $g->id }}" style="position:relative;">
+  <img src="{{ asset('storage/' . $g->path) }}" onerror="this.onerror=null;this.src='{{ $noImg }}'"
+    alt="{{ $g->title ?: 'Gallery image ' . $loop->iteration }}" />
+  @if ($isOwner)
+    <button type="button" class="gallery-delete-btn" data-id="{{ $g->id }}"
+      aria-label="Delete image" title="Delete image"
+      style="position:absolute;top:8px;right:8px;z-index:5;width:36px;height:36px;border:0;border-radius:50%;background:rgba(15,23,42,.85);color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+      <i class="fa-solid fa-trash" aria-hidden="true"></i>
+    </button>
+  @endif
+</figure>
           @endforeach
         </div>
 
@@ -1666,5 +1830,347 @@
         });
       })();
     </script>
+     <script>
+  (function () {
+    var tree = @json($churchTree ?? []);
+    var order = ['rite', 'diocese', 'forane', 'parish'];
+    var OTHER = '__other__';
+    var form = document.querySelector('.detail-edit-form[data-section="church"]');
+    if (!form) return;
+
+    var sel = {}, txt = {};
+    order.forEach(function (n) {
+      sel[n] = form.querySelector('select[data-field="' + n + '"]');
+      txt[n] = form.querySelector('input[data-other-for="' + n + '"]');
+    });
+
+    function options(level) {
+      var node = tree;
+      for (var i = 0; i < level; i++) {
+        var v = sel[order[i]].value;
+        node = node && v ? node[v] : null;
+        if (!node) return [];
+      }
+      return Array.isArray(node) ? node : Object.keys(node);
+    }
+
+    function otherOpt(n) { return sel[n].querySelector('option[data-other]'); }
+
+    function toggleOther(n) {
+      var o = sel[n].options[sel[n].selectedIndex];
+      txt[n].hidden = !(o && o.hasAttribute('data-other'));
+    }
+
+    function fill(level, keep) {
+      var n = order[level], s = sel[n], list = options(level);
+      s.innerHTML = '<option value="">Select ' + n + '</option>';
+      list.forEach(function (name) {
+        var o = document.createElement('option');
+        o.value = name; o.textContent = name;
+        s.appendChild(o);
+      });
+      var oo = document.createElement('option');
+      oo.value = OTHER; oo.textContent = 'Other'; oo.setAttribute('data-other', '');
+      s.appendChild(oo);
+
+      txt[n].value = '';
+      if (keep && list.indexOf(keep) > -1) {
+        s.value = keep;
+      } else if (keep) {            // saved value not in list -> show as Other
+        oo.value = keep;
+        s.value = keep;
+        txt[n].value = keep;
+      } else {
+        s.value = '';
+      }
+      s.disabled = level > 0 && !sel[order[level - 1]].value;
+      toggleOther(n);
+    }
+
+    function init() {
+      order.forEach(function (n, i) { fill(i, sel[n].dataset.current || ''); });
+    }
+
+    order.forEach(function (n, i) {
+      sel[n].addEventListener('change', function () {
+        toggleOther(n);
+        if (!txt[n].hidden) {
+          var oo = otherOpt(n);
+          oo.value = txt[n].value.trim() || OTHER;
+          sel[n].value = oo.value;
+          txt[n].focus();
+        }
+        for (var j = i + 1; j < order.length; j++) fill(j, '');
+      });
+
+      // typed text becomes the select's real value, so existing save code works unchanged
+      txt[n].addEventListener('input', function () {
+        var oo = otherOpt(n);
+        if (!oo) return;
+        oo.value = txt[n].value.trim() || OTHER;
+        sel[n].value = oo.value;
+      });
+    });
+
+    form.addEventListener('submit', function (e) {
+      for (var i = 0; i < order.length; i++) {
+        if (sel[order[i]].value === OTHER) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          txt[order[i]].focus();
+          alert('Please enter your ' + order[i] + '.');
+          return;
+        }
+      }
+    }, true);
+
+    form.addEventListener('click', function (e) {
+      if (e.target.closest('[data-edit-cancel]')) setTimeout(init, 0);
+    });
+
+    init();
+  })();
+</script>
+    <script>
+(function () {
+  var tree = @json($geoTree ?? []);
+  var order = ['country', 'state', 'district'];
+
+  document.querySelectorAll('.detail-edit-form[data-geo-form]').forEach(function (form) {
+    var sel = {};
+    order.forEach(function (n) { sel[n] = form.querySelector('select[data-field="' + n + '"]'); });
+    if (!sel.country || !sel.state || !sel.district) return;
+
+    function options(level) {
+      var node = tree;
+      for (var i = 0; i < level; i++) {
+        var v = sel[order[i]].value;
+        node = node && v ? node[v] : null;
+        if (!node) return [];
+      }
+      return Array.isArray(node) ? node : Object.keys(node);
+    }
+
+    function fill(level, keep) {
+      var s = sel[order[level]];
+      var label = order[level] === 'district' ? 'city' : order[level];
+      s.innerHTML = '<option value="">Select ' + label + '</option>';
+      options(level).forEach(function (name) {
+        var o = document.createElement('option');
+        o.value = name; o.textContent = name;
+        s.appendChild(o);
+      });
+      s.value = options(level).indexOf(keep) > -1 ? keep : '';
+      s.disabled = level > 0 && !sel[order[level - 1]].value;
+    }
+
+    function init() {
+      order.forEach(function (n, i) { fill(i, sel[n].dataset.current || ''); });
+    }
+
+    order.forEach(function (n, i) {
+      sel[n].addEventListener('change', function () {
+        for (var j = i + 1; j < order.length; j++) fill(j, '');
+      });
+    });
+
+    form.addEventListener('click', function (e) {
+      if (e.target.closest('[data-edit-cancel]')) setTimeout(init, 0);
+    });
+
+    init();
+  });
+})();
+</script>
   @endif
+  <script>
+    (function () {
+      var img = document.getElementById('profileCoverImage');
+      var box = document.getElementById('profileCover');
+      var btn = document.getElementById('editCoverImageBtn');
+      var del = document.getElementById('deleteCoverImageBtn');
+
+      function setEmpty(empty) {
+        box.classList.toggle('is-empty', empty);
+        if (btn) {
+          btn.dataset.tip = empty ? 'Add cover photo' : 'Change cover photo';
+          btn.setAttribute('aria-label', empty ? 'Add cover image' : 'Change cover image');
+        }
+      }
+      img.addEventListener('load', function () { setEmpty(false); });
+      img.addEventListener('error', function () { setEmpty(true); });
+      if (img.getAttribute('src') && img.complete && img.naturalWidth === 0) setEmpty(true);
+
+      if (del) {
+        del.addEventListener('click', function () {
+          if (!confirm('Delete your cover photo?')) return;
+          del.disabled = true;
+          fetch(document.body.dataset.updateUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-CSRF-TOKEN': window.CCHUB ? window.CCHUB.csrf : '{{ csrf_token() }}',
+              'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ action: 'cover.delete' })
+          }).then(function (res) {
+            if (!res.ok) throw new Error('Request failed (' + res.status + ')');
+            img.removeAttribute('src');
+            setEmpty(true);
+          }).catch(function (err) {
+            alert(err.message);
+          }).then(function () {
+            del.disabled = false;
+          });
+        });
+      }
+    })();
+  </script>
+  <script>
+(function () {
+  var open = null;
+
+  function build(sel) {
+    if (sel._sd || sel.closest('.phone-input-wrap') || sel.hasAttribute('data-custom-select')) return;
+
+    var wrap = document.createElement('div');
+    wrap.className = 'sd';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'sd-btn';
+    btn.innerHTML = '<span class="sd-label"></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+
+    var panel = document.createElement('div');
+    panel.className = 'sd-panel'; panel.hidden = true;
+    panel.innerHTML = '<div class="sd-search" hidden><input type="text" placeholder="Search..." autocomplete="off"></div><ul class="sd-list" role="listbox"></ul>';
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel); wrap.appendChild(btn); wrap.appendChild(panel);
+
+    var label = btn.querySelector('.sd-label');
+    var list = panel.querySelector('.sd-list');
+    var searchBox = panel.querySelector('.sd-search');
+    var input = searchBox.querySelector('input');
+    var o = { sel: sel, wrap: wrap, btn: btn, panel: panel, list: list, label: label, input: input, searchBox: searchBox };
+    sel._sd = o;
+
+    sync(o);
+    new MutationObserver(function () { sync(o); })
+      .observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+
+    btn.addEventListener('click', function () {
+      if (sel.disabled) return;
+      open === o ? close() : show(o);
+    });
+    input.addEventListener('input', function () { render(o, input.value); });
+    list.addEventListener('click', function (e) {
+      var li = e.target.closest('li[data-value]');
+      if (li) pick(o, li.dataset.value);
+    });
+    panel.addEventListener('keydown', function (e) { keys(e, o); });
+    btn.addEventListener('keydown', function (e) {
+      if (['ArrowDown', 'Enter', ' '].indexOf(e.key) > -1 && !sel.disabled && open !== o) { e.preventDefault(); show(o); }
+    });
+  }
+
+  function sync(o) {
+    var s = o.sel, opt = s.options[s.selectedIndex];
+    var empty = !opt || !opt.value;
+    o.label.textContent = opt ? opt.text : 'Select';
+    o.label.classList.toggle('is-placeholder', empty);
+    o.wrap.classList.toggle('is-disabled', s.disabled);
+  }
+
+  function render(o, q) {
+    q = (q || '').toLowerCase();
+    o.list.innerHTML = '';
+    var n = 0;
+    [].forEach.call(o.sel.options, function (opt) {
+      if (!opt.value) return;
+      if (q && opt.text.toLowerCase().indexOf(q) === -1) return;
+      var li = document.createElement('li');
+      li.dataset.value = opt.value; li.textContent = opt.text;
+      li.setAttribute('role', 'option');
+      if (opt.value === o.sel.value) li.className = 'is-selected';
+      o.list.appendChild(li); n++;
+    });
+    if (!n) {
+      var e = document.createElement('li');
+      e.className = 'sd-empty'; e.textContent = 'No results';
+      o.list.appendChild(e);
+    }
+  }
+
+  function place(o) {
+    var r = o.btn.getBoundingClientRect();
+    o.panel.style.width = r.width + 'px';
+    o.panel.style.left = r.left + 'px';
+    var below = window.innerHeight - r.bottom;
+    if (below < 290 && r.top > below) {
+      o.panel.style.top = 'auto';
+      o.panel.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+    } else {
+      o.panel.style.bottom = 'auto';
+      o.panel.style.top = (r.bottom + 6) + 'px';
+    }
+  }
+
+  function show(o) {
+    close();
+    var count = [].filter.call(o.sel.options, function (x) { return x.value; }).length;
+    o.searchBox.hidden = count < 8;
+    o.input.value = '';
+    render(o, '');
+    o.panel.hidden = false;
+    o.wrap.classList.add('is-open');
+    place(o);
+    open = o;
+    var sel = o.list.querySelector('.is-selected');
+    if (sel) sel.scrollIntoView({ block: 'nearest' });
+    if (!o.searchBox.hidden) o.input.focus();
+  }
+
+  function close() {
+    if (!open) return;
+    open.panel.hidden = true;
+    open.wrap.classList.remove('is-open');
+    open = null;
+  }
+
+  function pick(o, v) {
+    o.sel.value = v;
+    o.sel.dispatchEvent(new Event('input', { bubbles: true }));
+    o.sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sync(o); close(); o.btn.focus();
+  }
+
+  function keys(e, o) {
+    var items = [].slice.call(o.list.querySelectorAll('li[data-value]'));
+    var cur = o.list.querySelector('.is-active');
+    var i = items.indexOf(cur);
+    if (e.key === 'Escape') { close(); o.btn.focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (cur) cur.classList.remove('is-active');
+      i = e.key === 'ArrowDown' ? Math.min(i + 1, items.length - 1) : Math.max(i - 1, 0);
+      if (items[i]) { items[i].classList.add('is-active'); items[i].scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'Enter' && cur) { e.preventDefault(); pick(o, cur.dataset.value); }
+  }
+
+  function init() {
+    document.querySelectorAll('.detail-edit-form select, .profile-brief-form select').forEach(build);
+  }
+
+  document.addEventListener('click', function (e) {
+    if (open && !e.target.closest('.sd')) close();
+    setTimeout(function () {
+      document.querySelectorAll('.sd').forEach(function (w) { if (w.querySelector('select')._sd) sync(w.querySelector('select')._sd); });
+    }, 0);
+  });
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', function () { if (open) place(open); }, true);
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
 @endsection

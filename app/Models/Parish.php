@@ -10,4 +10,8 @@ class Parish extends Model
 
     public function forane() { return $this->belongsTo(Forane::class); }
     public function users()  { return $this->hasMany(User::class); }
+    public function approvers()
+    {
+        return $this->belongsToMany(User::class, 'approver_parish', 'parish_id', 'approver_id')->withTimestamps();
+    }
 }

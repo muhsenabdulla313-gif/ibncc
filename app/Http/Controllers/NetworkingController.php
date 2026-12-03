@@ -25,6 +25,11 @@ class NetworkingController extends Controller
         }
  
         $me       = auth()->user()->load('role', 'presentAddress');
+        if (! $me->isAdmin() && ! $me->isApproved()) {
+            auth()->logout();
+            return redirect()->route('register.pending')
+                ->with('error', 'Your account is awaiting approval. Please wait until your parish verification is completed.');
+        }
         $mine     = $me->presentAddress;
         $isAdmin  = $me->role?->name === 'admin';
         $official = $isAdmin && $request->boolean('official');
@@ -35,7 +40,8 @@ class NetworkingController extends Controller
                 'profile.job', 'parish.forane.diocese.rite',
                 'presentAddress.country', 'presentAddress.state', 'presentAddress.district',
             ])
-            ->whereHas('role', fn ($q) => $q->whereNotIn('name', ['admin', 'guest']))
+            ->where('approval_status', 'approved')
+            ->whereHas('role', fn ($q) => $q->whereNotIn('name', ['admin', 'guest', 'approver']))
             ->where('id', '!=', $me->id)
  
             // search: name or job name

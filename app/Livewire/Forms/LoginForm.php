@@ -38,6 +38,35 @@ class LoginForm extends Form
             ]);
         }
 
+        $user = Auth::user()?->loadMissing('role');
+
+        if ($user && $user->isApprover() && ! $user->is_active) {
+            Auth::logout();
+            throw ValidationException::withMessages([
+                'form.email' => 'Your staff account has been deactivated. Please contact the administration.',
+            ]);
+        }
+
+        if ($user && ! $user->isAdmin() && ! $user->isApprover()) {
+            if ($user->isPendingApproval()) {
+                Auth::logout();
+                throw ValidationException::withMessages([
+                    'form.email' => 'Your account is awaiting approval. Please wait until your parish verification is completed.',
+                ]);
+            }
+            if ($user->isRejectedApproval()) {
+                $reason = $user->rejection_reason;
+                Auth::logout();
+                $msg = 'Your registration could not be approved. Please contact the administration for assistance.';
+                if (filled($reason)) {
+                    $msg .= ' Reason: ' . $reason;
+                }
+                throw ValidationException::withMessages([
+                    'form.email' => $msg,
+                ]);
+            }
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

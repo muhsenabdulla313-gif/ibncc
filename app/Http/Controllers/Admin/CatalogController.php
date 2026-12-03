@@ -70,7 +70,8 @@ class CatalogController extends Controller
             foreach ($all->get($pid, collect()) as $c) {
                 $out->push(['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'depth' => $depth,
                             'parent_id' => $c->parent_id, 'is_active' => $c->is_active, 'sort_order' => $c->sort_order,
-                            'is_trading' => (bool)$c->is_trading, 'icon' => $c->icon]);
+                            'is_trading' => (bool)$c->is_trading, 'icon' => $c->icon,
+                            'image_url' => $c->image ? $c->resolvedImage() : null]);
                 $walk($c->id, $depth + 1);
             }
         };
@@ -106,7 +107,11 @@ class CatalogController extends Controller
                     ->map(fn ($u) => $u->toArray() + ['base_name' => $u->baseUnit?->name]);
 
             default: // brands
-                return Brand::withCount('products')->orderBy('name')->get()->map(fn ($b) => $b->toArray() + ['logo_url' => $b->logo ? asset($b->logo) : null]);
+                return Brand::with('categories:id,name')->withCount('products')->orderBy('name')->get()->map(fn ($b) => $b->toArray() + [
+                    'logo_url'       => $b->logo ? asset($b->logo) : null,
+                    'category_ids'   => $b->categories->pluck('id')->all(),
+                    'category_names' => $b->categories->pluck('name')->implode(', '),
+                ]);
         }
     }
 
@@ -116,7 +121,7 @@ class CatalogController extends Controller
         $data = $row->toArray();
 
         if ($entity === 'categories') {
-            $data['image_url'] = $row->image ? asset($row->image) : null;
+            $data['image_url'] = $row->image ? $row->resolvedImage() : null;
             $data['attrs'] = DB::table('category_attributes')->where('category_id', $id)->orderBy('sort_order')->get()
                 ->map(fn ($r) => [
                     'attribute_id' => $r->attribute_id, 'is_required' => (bool) $r->is_required,
@@ -130,6 +135,7 @@ class CatalogController extends Controller
         }
         if ($entity === 'brands') {
             $data['logo_url'] = $row->logo ? asset($row->logo) : null;
+            $data['category_ids'] = $row->categories()->pluck('categories.id')->all();
         }
         return $data;
     }
@@ -253,12 +259,21 @@ class CatalogController extends Controller
             $this->fail('parent_id', 'Only 3 levels are supported (category → group → item).');
         }
 
+        $rawIcon = trim((string) ($d['icon'] ?? ''));
+        $cleanIcon = null;
+        if ($rawIcon !== '') {
+            $cleanIcon = Category::sanitizeIcon($rawIcon);
+            if ($cleanIcon === null) {
+                $this->fail('icon', 'Invalid Font Awesome 6 icon class. Please choose a valid icon from the picker.');
+            }
+        }
+
         $fields = [
             'parent_id' => $parent?->id, 'name' => trim($d['name']), 'slug' => $slug,
             'description' => $d['description'] ?? null, 'meta_title' => $d['meta_title'] ?? null,
             'meta_description' => $d['meta_description'] ?? null,
             'sort_order' => $d['sort_order'] ?? 0, 'is_active' => $r->boolean('is_active', true),
-            'is_trading' => $r->boolean('is_trading'), 'icon' => $r->input('icon') ?: null,
+            'is_trading' => $r->boolean('is_trading'), 'icon' => $cleanIcon,
             'image' => $this->pickImage($r, 'image', $cat?->image, 'categories', 900),
         ];
         $cat ? $cat->update($fields) : $cat = Category::create($fields);
@@ -335,7 +350,12 @@ class CatalogController extends Controller
             'sort_order'         => 'nullable|integer|min:0',
             'options_json'       => 'nullable|string',
         ]);
-        $slug = $this->slugFor($d['slug'] ?? null, $d['name']);
+        $trimmedName = trim($d['name']);
+        if (Attribute::whereRaw('LOWER(name) = ?', [mb_strtolower($trimmedName)])->where('id', '!=', $a?->id ?? 0)->exists()) {
+            $this->fail('name', 'An attribute with this name already exists.');
+        }
+
+        $slug = $this->slugFor($d['slug'] ?? null, $trimmedName);
         if (Attribute::where('slug', $slug)->where('id', '!=', $a?->id ?? 0)->exists()) $this->fail('slug', 'This slug is already used.');
 
         $f = [
@@ -395,13 +415,26 @@ class CatalogController extends Controller
     private function saveBrand(Request $r, ?Brand $b): Brand
     {
         $d = $r->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('brands', 'name')->ignore($b?->id)],
-            'slug' => 'nullable|string|max:255', 'logo' => 'nullable|image|max:2048',
+            'name'         => ['required', 'string', 'max:255', Rule::unique('brands', 'name')->ignore($b?->id)],
+            'slug'         => 'nullable|string|max:255',
+            'description'  => 'nullable|string|max:2000',
+            'logo'         => 'nullable|image|max:2048',
+            'categories'   => 'nullable|array',
+            'categories.*' => 'integer|exists:categories,id',
         ]);
         $slug = $this->slugFor($d['slug'] ?? null, $d['name']);
         if (Brand::where('slug', $slug)->where('id', '!=', $b?->id ?? 0)->exists()) $this->fail('slug', 'This slug is already used.');
-        $f = ['name' => trim($d['name']), 'slug' => $slug, 'is_active' => $r->boolean('is_active', true),
-              'logo' => $this->pickImage($r, 'logo', $b?->logo, 'brands', 500)];
-        return $b ? tap($b)->update($f) : Brand::create($f);
+        $f = [
+            'name'        => trim($d['name']),
+            'slug'        => $slug,
+            'description' => filled($d['description'] ?? null) ? trim($d['description']) : null,
+            'is_active'   => $r->boolean('is_active', true),
+            'logo'        => $this->pickImage($r, 'logo', $b?->logo, 'brands', 500),
+        ];
+        $brand = $b ? tap($b)->update($f) : Brand::create($f);
+        if (array_key_exists('categories', $d)) {
+            $brand->categories()->sync($d['categories'] ?? []);
+        }
+        return $brand;
     }
 }

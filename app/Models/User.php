@@ -18,6 +18,13 @@ class User extends Authenticatable
 
     protected $fillable = [
         'role_id',
+        'approval_status',
+        'is_active',
+        'approved_by',
+        'approved_at',
+        'rejected_by',
+        'rejected_at',
+        'rejection_reason',
         'name',
         'email',
         'password',
@@ -34,7 +41,10 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'approved_at'       => 'datetime',
+            'rejected_at'       => 'datetime',
+            'is_active'         => 'boolean',
+            'password'          => 'hashed',
         ];
     }
 protected static function booted(): void
@@ -114,9 +124,84 @@ public function getRouteKeyName(): string
     {
         return $this->role?->name === 'guest';
     }
+    public function isApprover(): bool
+    {
+        return $this->role?->name === 'approver';
+    }
+    public function isApproved(): bool
+    {
+        return ($this->approval_status ?? 'approved') === 'approved';
+    }
+    public function isPendingApproval(): bool
+    {
+        return $this->approval_status === 'pending';
+    }
+    public function isRejectedApproval(): bool
+    {
+        return $this->approval_status === 'rejected';
+    }
+    public function assignedParishes()
+    {
+        return $this->belongsToMany(Parish::class, 'approver_parish', 'approver_id', 'parish_id')->withTimestamps();
+    }
+    public function canManageParish(?int $parishId): bool
+    {
+        if (!$parishId) {
+            return false;
+        }
+        if ($this->isAdmin()) {
+            return true;
+        }
+        if (!$this->isApprover() || !$this->is_active) {
+            return false;
+        }
+        return $this->assignedParishes()->where('parishes.id', $parishId)->exists();
+    }
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+    public function rejector()
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
+    public function approvalLogs()
+    {
+        return $this->hasMany(MemberApprovalLog::class, 'user_id')->latest('id');
+    }
+    public function handledApprovals()
+    {
+        return $this->hasMany(MemberApprovalLog::class, 'actor_id')->latest('id');
+    }
+    public function scopeApprovedMembers($q)
+    {
+        return $q->where('approval_status', 'approved');
+    }
+    public function scopePendingApproval($q)
+    {
+        return $q->where('approval_status', 'pending');
+    }
+    public function scopeRejectedApproval($q)
+    {
+        return $q->where('approval_status', 'rejected');
+    }
+    public function scopeApprovers($q)
+    {
+        return $q->whereHas('role', fn ($r) => $r->where('name', 'approver'));
+    }
     public function savedProfiles()
     {
         return $this->belongsToMany(User::class, 'saved_profiles', 'user_id', 'saved_user_id')->withTimestamps();
+    }
+
+    public function products()
+    {
+        return $this->hasMany(Product::class, 'user_id');
+    }
+
+    public function sellerOrderItems()
+    {
+        return $this->hasMany(OrderItem::class, 'seller_id');
     }
 
     public function cartItems()
@@ -132,6 +217,11 @@ public function getRouteKeyName(): string
     public function wishlists()
     {
         return $this->hasMany(Wishlist::class);
+    }
+
+    public function productReviews()
+    {
+        return $this->hasMany(ProductReview::class);
     }
 
 public function blockedUsers()
@@ -169,8 +259,17 @@ public function sharedProfiles()
 {
     return $this->hasMany(SharedProfile::class, 'user_id');
 }
-public function scopeNonAdmin($q)
+public function brandRequests()
 {
-    return $q->whereDoesntHave('role', fn ($r) => $r->where('name', 'admin'));
+    return $this->hasMany(BrandRequest::class, 'seller_id');
 }
+    public function scopeNonAdmin($q)
+    {
+        return $q->whereDoesntHave('role', fn ($r) => $r->where('name', 'admin'));
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\MemberResetPasswordNotification($token));
+    }
 }

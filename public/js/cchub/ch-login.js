@@ -8,8 +8,9 @@
   const loginModal = document.getElementById("loginModal");
   const registerModal = document.getElementById("registerModal");
   const otpModal = document.getElementById("otpModal");
+  const forgotPasswordModal = document.getElementById("forgotPasswordModal");
   const resetPasswordModal = document.getElementById("resetPasswordModal");
-  if (!loginModal && !registerModal && !otpModal && !resetPasswordModal) return;
+  if (!loginModal && !registerModal && !otpModal && !forgotPasswordModal && !resetPasswordModal) return;
 
   /* ---------- Dialog helpers ---------- */
   function openDialog(dialog, focusId) {
@@ -37,14 +38,29 @@
     e?.preventDefault();
     closeDialog(registerModal);
     closeDialog(otpModal);
+    closeDialog(forgotPasswordModal);
     closeDialog(resetPasswordModal);
     openDialog(loginModal, "loginPhone");
+  }
+
+  function openForgotPassword(e) {
+    e?.preventDefault();
+    closeDialog(loginModal);
+    closeDialog(registerModal);
+    closeDialog(otpModal);
+    closeDialog(resetPasswordModal);
+    const errEl = document.getElementById("forgotError");
+    const okEl = document.getElementById("forgotSuccess");
+    if (errEl) { errEl.textContent = ""; errEl.hidden = true; }
+    if (okEl) { okEl.textContent = ""; okEl.hidden = true; }
+    openDialog(forgotPasswordModal, "forgotEmail");
   }
 
   function openRegister(e) {
     e?.preventDefault();
     closeDialog(loginModal);
     closeDialog(otpModal);
+    closeDialog(forgotPasswordModal);
     closeDialog(resetPasswordModal);
     openDialog(registerModal, "registerName");
   }
@@ -54,6 +70,8 @@
     if (el) {
       el.textContent = text;
       el.hidden = !text;
+    } else if (text && window.IBNCCNotify) {
+      window.IBNCCNotify.toast("error", text);
     } else if (text) {
       alert(text);
     }
@@ -63,27 +81,94 @@
   document.querySelectorAll(".btn-login").forEach((btn) => btn.addEventListener("click", openLogin));
   document.querySelectorAll(".login-register").forEach((btn) => btn.addEventListener("click", openRegister));
 
-  // Forgot password is not wired to the server yet
   document.querySelectorAll(".login-forgot").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      showLoginError("Password reset is not available yet. Please contact the admin.");
-    });
+    btn.addEventListener("click", openForgotPassword);
   });
 
   document.getElementById("otpBackLogin")?.addEventListener("click", openLogin);
+  document.getElementById("forgotBackLogin")?.addEventListener("click", openLogin);
   document.getElementById("resetBackLogin")?.addEventListener("click", openLogin);
 
   document.getElementById("loginModalClose")?.addEventListener("click", () => closeDialog(loginModal));
   document.getElementById("registerModalClose")?.addEventListener("click", () => closeDialog(registerModal));
   document.getElementById("otpModalClose")?.addEventListener("click", () => closeDialog(otpModal));
+  document.getElementById("forgotPasswordModalClose")?.addEventListener("click", () => closeDialog(forgotPasswordModal));
   document.getElementById("resetPasswordModalClose")?.addEventListener("click", () => closeDialog(resetPasswordModal));
 
-  [loginModal, registerModal, otpModal, resetPasswordModal].forEach((dlg) => {
+  [loginModal, registerModal, otpModal, forgotPasswordModal, resetPasswordModal].forEach((dlg) => {
     dlg?.addEventListener("click", (e) => {
       if (e.target === dlg) closeDialog(dlg);
     });
   });
+
+  /* ---------- Forgot Password submit ---------- */
+  document.getElementById("forgotPasswordForm")?.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const form = this;
+    const emailInput = document.getElementById("forgotEmail");
+    const btn = document.getElementById("forgotSubmitBtn");
+    const errEl = document.getElementById("forgotError");
+    const okEl = document.getElementById("forgotSuccess");
+
+    if (errEl) { errEl.textContent = ""; errEl.hidden = true; }
+    if (okEl) { okEl.textContent = ""; okEl.hidden = true; }
+
+    const email = (emailInput?.value || "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      if (errEl) { errEl.textContent = "Please enter a valid email address."; errEl.hidden = false; }
+      emailInput?.focus();
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending Reset Link...';
+    }
+
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const firstErr = data.errors ? Object.values(data.errors).flat()[0] : "";
+        const msg = firstErr || data.message || "Unable to send the password reset email right now.";
+        if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+        if (window.IBNCCNotify) window.IBNCCNotify.toast("error", msg);
+        return;
+      }
+
+      const successMsg = data.message || "If an account exists with this email address, you will receive a password reset link shortly. Please check your inbox.";
+      form.reset();
+      closeDialog(forgotPasswordModal);
+      if (window.IBNCCNotify) {
+        window.IBNCCNotify.popup("success", "Check Your Email", successMsg);
+      }
+    } catch (error) {
+      console.error("Forgot password error:", error);
+      const netMsg = "Unable to connect to the server. Please try again.";
+      if (errEl) { errEl.textContent = netMsg; errEl.hidden = false; }
+      if (window.IBNCCNotify) window.IBNCCNotify.toast("error", netMsg);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = 'Send Reset Link <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>';
+      }
+    }
+  });
+
+  if (window.location.hash === "#login" && loginModal) {
+    window.setTimeout(() => {
+      if (!document.querySelector(".swal2-container")) {
+        openLogin();
+      }
+    }, 350);
+  }
 
   /* ---------- Password show / hide ---------- */
   function bindPasswordToggle(btn) {
@@ -115,7 +200,9 @@
     e.preventDefault();
     const form = this;
     const btn = form.querySelector(".login-submit");
+    const okEl = document.getElementById("loginSuccess");
     showLoginError("");
+    if (okEl) okEl.hidden = true;
     if (btn) btn.disabled = true;
 
     try {
@@ -134,7 +221,13 @@
         return;
       }
 
-      window.location.href = data.redirect || "/";
+      if (okEl) {
+        okEl.textContent = data.message || "Login successful.";
+        okEl.hidden = false;
+      }
+      window.setTimeout(() => {
+        window.location.href = data.redirect || "/";
+      }, 800);
     } catch (error) {
       console.error(error);
       showLoginError("Unable to connect to the server.");
@@ -268,21 +361,29 @@
     const confirm = document.getElementById("registerConfirm")?.value || "";
 
     if (password !== confirm) {
-      alert("Passwords do not match.");
+      window.IBNCCNotify ? window.IBNCCNotify.toast("warning", "Passwords do not match.") : alert("Passwords do not match.");
       document.getElementById("registerConfirm")?.focus();
       return;
     }
 
     if (!emailVerifier || !emailVerifier.isVerified()) {
-      alert("Please verify your email address before signing up.");
+      window.IBNCCNotify ? window.IBNCCNotify.toast("warning", "Please verify your email address before signing up.") : alert("Please verify your email address before signing up.");
       document.getElementById("registerEmail")?.focus();
       return;
     }
 
     const parish = document.getElementById("registerParish");
     if (!parish?.value) {
-      alert("Please select your parish.");
+      window.IBNCCNotify ? window.IBNCCNotify.toast("warning", "Please select your parish.") : alert("Please select your parish.");
       parish?.focus();
+      return;
+    }
+
+    // "Other" parish needs a typed name
+    const parishOther = document.getElementById("registerParishOther");
+    if (parish.value === "other" && !parishOther?.value.trim()) {
+      window.IBNCCNotify ? window.IBNCCNotify.toast("warning", "Please enter your parish name.") : alert("Please enter your parish name.");
+      parishOther?.focus();
       return;
     }
 
@@ -303,20 +404,25 @@
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        if (data.errors) {
-          alert(Object.values(data.errors).flat().join("\n") || "Registration failed.");
-        } else {
-          alert(data.message || "Registration failed.");
-        }
+        const errMsg = data.errors
+          ? (Object.values(data.errors).flat().join(" ") || "Registration failed.")
+          : (data.message || "Registration failed.");
+        window.IBNCCNotify ? window.IBNCCNotify.popup("error", "Registration Failed", errMsg) : alert(errMsg);
         return;
       }
 
-      alert(data.message || "Account created successfully.");
       form.reset();
+      closeDialog(registerModal);
+
+      if (window.IBNCCNotify && typeof window.IBNCCNotify.registrationSuccess === "function") {
+        await window.IBNCCNotify.registrationSuccess();
+      }
       window.location.href = data.redirect || "/";
     } catch (error) {
       console.error("Registration error:", error);
-      alert("Something went wrong while creating your account.");
+      window.IBNCCNotify
+        ? window.IBNCCNotify.popup("error", "Registration Error", "Something went wrong while creating your account. Please try again.")
+        : alert("Something went wrong while creating your account.");
     } finally {
       if (submitButton) {
         submitButton.disabled = false;
@@ -595,6 +701,25 @@
   const registerFormEl = document.getElementById("registerForm");
   if (registerFormEl) setupRegisterCombos(registerFormEl);
 
+  /* ---------- Parish "Other": show a text box to type the parish name ---------- */
+  (function () {
+    const parish = document.getElementById("registerParish");
+    const field = document.getElementById("registerParishOtherField");
+    const input = document.getElementById("registerParishOther");
+    if (!parish || !field || !input) return;
+
+    function toggleOther() {
+      const isOther = parish.value === "other";
+      field.style.display = isOther ? "" : "none";
+      input.required = isOther;
+      if (isOther) input.focus();
+      else input.value = "";
+    }
+
+    parish.addEventListener("change", toggleOther);
+    parish.form?.addEventListener("reset", () => window.setTimeout(toggleOther, 0));
+  })();
+
   /* ---------- Hash shortcuts ---------- */
   if (window.location.hash === "#login") openLogin();
   if (window.location.hash === "#register") openRegister();
@@ -625,6 +750,9 @@ document.addEventListener("change", async function (e) {
     } catch (err) {
       /* leave the list empty */
     }
+
+    // parish list always ends with "Other" (value "other")
+    if (child.id === "registerParish") child.add(new Option("Other", "other"));
   }
 
   child.dispatchEvent(new Event("change", { bubbles: true })); // resets the levels below

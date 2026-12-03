@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\User;
+use App\Services\OrderLinkingService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Hash;
@@ -47,6 +48,8 @@ class ProfileVerifyController extends Controller
             'email' => $email,
             'email_verified_at' => now(),
         ])->save();
+
+        app(OrderLinkingService::class)->linkGuestOrdersToUser($user);
 
         return response()->json(['message' => 'Verified.']);
     }
@@ -106,6 +109,8 @@ class ProfileVerifyController extends Controller
             'email' => $row['email'],
             'email_verified_at' => now(),
         ])->save();
+
+        app(OrderLinkingService::class)->linkGuestOrdersToUser($user);
 
         Cache::forget($key);
 

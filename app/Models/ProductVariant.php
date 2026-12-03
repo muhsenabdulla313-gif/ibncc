@@ -57,8 +57,23 @@ class ProductVariant extends Model
      */
     public function getVariantImagesAttribute()
     {
-        // 1. Direct variant_id on product_images
-        $direct = ProductImage::where('variant_id', $this->id)->orderBy('sort_order')->get();
+        // 1. Direct variant_id on product_images (use eager-loaded relation when available to avoid N+1)
+        if ($this->relationLoaded('images')) {
+            $direct = $this->getRelation('images')
+                ->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])
+                ->values();
+        } elseif ($this->relationLoaded('product') && $this->product && $this->product->relationLoaded('images')) {
+            $direct = $this->product->getRelation('images')
+                ->where('variant_id', $this->id)
+                ->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])
+                ->values();
+        } else {
+            $direct = ProductImage::where('variant_id', $this->id)
+                ->orderByDesc('is_primary')
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+        }
         if ($direct->isNotEmpty()) {
             return $direct;
         }
@@ -70,7 +85,10 @@ class ProductVariant extends Model
             return $av->attribute && ($av->attribute->input_type === 'color' || strtolower($av->attribute->name) === 'color');
         });
         if ($colorVal && $colorVal->attribute_option_id && $this->product) {
-            $byColor = $this->product->images->where('attribute_option_id', $colorVal->attribute_option_id)->values();
+            $byColor = $this->product->images
+                ->where('attribute_option_id', $colorVal->attribute_option_id)
+                ->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])
+                ->values();
             if ($byColor->isNotEmpty()) {
                 return $byColor;
             }

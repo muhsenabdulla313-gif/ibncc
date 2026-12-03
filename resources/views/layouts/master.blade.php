@@ -243,10 +243,11 @@
       </div>
     </div>
   </dialog>
+  @include('partials.notifications')
   <script src="{{ asset('js/script.js') }}" defer></script>
   <script src="{{ asset('js/cchub/ch-login.js') }}" defer></script>
-      <script src="{{ asset('js/previous-events-slider.js') }}" defer></script>
-
+  <script src="{{ asset('js/previous-events-slider.js') }}" defer></script>
+  <script src="{{ asset('js/cchub/ibncc-validation.js') }}" defer></script>
 </body>
 
 </html>

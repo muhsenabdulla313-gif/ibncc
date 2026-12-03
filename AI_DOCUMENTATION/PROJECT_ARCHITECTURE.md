@@ -86,6 +86,42 @@ Trading supports two operating modes across the application:
 ## 4. Trading Frontend Architecture
 - **Layout:** `resources/views/layouts/trading.blade.php` wraps the trading experience.
 - **Navigation:** `resources/views/trading/navbar.blade.php` renders the dynamic 3-level mega-menu (Category -> Subcategory -> Item).
-- **Product Listing:** `resources/views/catalog/listing.blade.php` dynamically adapts between retail and wholesale presentation.
-- **Product Details:** `resources/views/catalog/details.blade.php` handles interactive variant selection, color gallery synchronization, quantity incrementors, and wholesale tier tables.
-- **Seller Hub:** `resources/views/seller/index.blade.php` is a single-page interactive workspace powered by `public/js/cchub/seller_page.js` communicating with `SellerProductController` via AJAX JSON APIs.
+- **Product Listing:** `resources/views/catalog/listing.blade.php` dynamically adapts between retail and wholesale presentation and renders category-scoped brand filters derived from eligible published products in the active category branch (`ProductListingController`).
+- **Product Details:** `resources/views/catalog/details.blade.php` handles interactive variant selection, color gallery synchronization, quantity incrementors, wholesale tier tables, verified customer reviews, and similar products.
+- **Seller Hub:** `resources/views/seller/index.blade.php` is a single-page interactive workspace powered by `public/js/cchub/seller_page.js` communicating with `SellerProductController`, `SellerCatalogController` (category children, attributes, and category-scoped brands), `SellerOrderController`, and `SellerBrandRequestController` via AJAX JSON APIs.
+
+## 5. Category-Wise Brand Management Architecture
+- **Admin Brand Management:** `Admin\BrandController` (`resources/views/admin/brands/index.blade.php`) manages brands, logos (`public/uploads/brands/`), descriptions, active status, and multi-category assignments via `brand_category`.
+- **Admin Brand Requests:** `Admin\BrandRequestController` (`resources/views/admin/brand-requests/index.blade.php`) lists pending/approved/rejected seller requests, approves them in a DB transaction (reusing existing brand by slug/name to prevent duplicates and attaching the requested category via `syncWithoutDetaching`), or rejects them with required `admin_notes`.
+- **Admin & Seller Product Forms:** `Admin\ProductController` (`resources/views/admin/products/partials/brand-category-script.blade.php` + `/admin/brands/by-category/{category}`) and Seller Hub (`seller_page.js` + `/seller/categories/{category}/brands`) dynamically load only active brands assigned to the selected category's ancestor/descendant branch (`Brand::scopeForCategoryBranch`), with strict backend validation via `Brand::isValidForCategory()`.
+- **Customer Catalog Listing:** `ProductListingController` derives available sidebar brands from the base category-filtered product query before applying sidebar attribute/brand filters, preserving parent/child category hierarchy, search, retail/wholesale mode, sorting, and pagination.
+
+---
+
+## Guest Checkout Email OTP & Guest-to-Member Order Linking
+- **Guest Email OTP (App\Services\GuestEmailOtpService):** Generates a random 6-digit OTP, hashes it (Hash::make), stores it in Cache for 5 minutes bound to session()->getId() and normalized email, enforces a 30-second resend cooldown and 5-attempt limit, and sends via Laravel Mail.
+- **Checkout Enforcement (CheckoutController):**
+  - Authenticated users skip guest OTP and store orders.buyer_id = Auth::id().
+  - Guest users must pass server-side isEmailVerified() before order creation and store orders.buyer_id = NULL with normalized uyer_email (no dummy users created). Double-click/duplicate submissions are guarded via Cache::lock.
+- **Order Linking (App\Services\OrderLinkingService):** Runs in DB::transaction() with lockForUpdate(), updating orders where uyer_id IS NULL and LOWER(TRIM(buyer_email)) matches the authenticated user's verified email (email_verified_at !== null). Integrated into RegisterController, ProfileVerifyController, MyAccountController, and AppServiceProvider (Login event).
+
+---
+
+## Admin Searchable Dropdowns & Inline Category Attribute Creation
+- **Global Searchable Select (esources/views/layouts/admin.blade.php):** Uses public/asset/js/plugin/select2/select2.full.min.js via window.initAdminSearchableSelect() and window.refreshAdminSearchableSelect(), automatically binding dropdownParent when inside Bootstrap 5 modals and skipping already-initialized elements.
+- **Inline Attribute Creation (esources/views/admin/catalog/index.blade.php):** Category Add/Edit modal includes a + New Attribute button beside each .a-attr select, opening #quickAttrModal which posts to POST /admin/catalog/attributes, refreshes L.attributes via /admin/catalog/lookups, and auto-selects the new attribute in the triggering row.
+
+---
+
+## Admin Product Multi-Image & Colour-Grouped Variant Galleries
+- **Schema Reuse (product_images):** Uses existing product_id, ariant_id (nullable), ttribute_option_id (nullable, colour-shared galleries), sort_order, and is_primary columns — no new tables or migrations required.
+- **Colour Grouping:** Variants sharing the same colour ttribute_option_id (e.g. Black Size 40/41/42) share images stored with ttribute_option_id =  and ariant_id = NULL, automatically resolved by ProductVariant::getVariantImagesAttribute() and catalog/details.blade.php.
+
+---
+
+## Unified Admin Product Form Architecture
+- **Pricing Modes (common vs ariant):**
+  - common: Single Selling Price & MRP applied to all variants; wholesale tiers stored in product_price_tiers with ariant_id = NULL.
+  - ariant: Per-variant Selling Price, MRP, and optional per-variant wholesale tiers (ariant_id = ->id), avoiding duplicate price entry.
+- **Category-Specific Attributes:** Dynamically loaded from category_attributes via SellerProductService::attributesFor() and saved to product_attribute_values without category-specific hardcoding.
+- **Quick Colour Creation:** Adds new AttributeOption rows directly to the existing Colour Attribute via POST /admin/products/quick-color without reloading the product form.

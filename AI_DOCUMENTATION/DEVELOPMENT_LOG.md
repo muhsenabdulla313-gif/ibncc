@@ -142,3 +142,67 @@
 
 ### 4. Next Step
 - Present completion report to the user and await instructions for the next task.
+
+---
+
+## 2026-11-27 â€” Global Admin Pagination Fix
+- **Root Cause:** Laravel 12 defaulted to Tailwind pagination (`tailwind.blade.php`) on all `->links()` calls across `admin.*` views, rendering unstyled `<svg class="w-5 h-5">` arrows inside KaiAdmin/Bootstrap 5.
+- **Shared Files Modified / Created:**
+  - Created `resources/views/pagination/admin.blade.php` (Bootstrap 5 / KaiAdmin pagination template with Font Awesome chevrons, active/disabled states, and record counts).
+  - Updated `app/Providers/AppServiceProvider.php` (`View::composer('admin.*', ...)` to use `pagination.admin`, and `View::composer(['catalog.*', 'seller.*'], ...)` to preserve default Tailwind pagination).
+  - Updated `resources/views/layouts/admin.blade.php` (added `.admin-pagination` CSS).
+- **Testing:** Executed `test_admin_pagination.php` across `admin.brands.index`, `admin.products.index`, `admin.reviews.index`, `admin.orders.index`, `admin.brand-requests.index`, and `catalog.listing` â€” **16 passed, 0 failed**.
+
+---
+
+## 2026-11-30 â€” Product Image Display Fix (Details & Trading)
+- **Root Cause:** Inline `.pd-thumb img { object-fit: cover; }` in `resources/views/catalog/details.blade.php` overrode `object-fit: contain`, while `.pd-main-media` used CSS Grid without `max-height: 100%` / padding constraints. On `resources/views/trading.blade.php`, `public/css/cchub/ch-trading.css` used `object-fit: cover` (and `right: -6%` on `.market-card-img`) across `.market-card-img`, `.bestseller-media img`, and `.similar-photo img`.
+- **Files Modified:** `public/css/cchub/ch-product-details.css`, `resources/views/catalog/details.blade.php`, `public/css/cchub/ch-trading.css`.
+- **Verification:** `php artisan view:cache` & `view:clear` passed. Live browser inspection via Chrome DevTools was blocked (`DevToolsActivePort` missing; awaiting user's Chrome remote-debugging or manual visual check).
+
+---
+
+## 2026-11-30 â€” Guest Cart Merging After Login / Registration
+- **Root Cause:** `Auth::login()` in `RegisterController` never merged guest `session('cart')` into `cart_items`, `cart_items` lacked `mode` (`retail`/`wholesale`), and `logout()` did not clear `session('cart')`.
+- **Files Modified / Created:**
+  - `database/migrations/2026_11_30_000001_add_mode_to_cart_items_table.php` (Executed)
+  - `app/Services/CartMergeService.php` (New)
+  - `app/Models/CartItem.php`
+  - `app/Http/Controllers/CartController.php`
+  - `app/Providers/AppServiceProvider.php`
+  - `tests/Unit/GuestCartMergeTest.php` (New)
+- **Tests:** `php artisan test tests/Unit/GuestCartMergeTest.php` â€” **3 passed (24 assertions)**; `php -l` passed on all modified PHP files.
+
+---
+
+## 2026-12-01 — Guest Email OTP Verification & Guest-to-Member Order Linking
+- **Migration:** Created and ran 2026_11_30_000002_make_buyer_id_nullable_on_orders_table.php so guest orders store uyer_id = NULL instead of creating dummy users rows.
+- **Services:** Created App\Services\GuestEmailOtpService (6-digit hashed OTP, 5-min expiry, 30s cooldown, 5 max attempts, session+email binding) and App\Services\OrderLinkingService (transactional whereNull('buyer_id') linking gated by email_verified_at !== null).
+- **Controllers & Routes:** Updated CheckoutController (sendGuestOtp, erifyGuestOtp, server-side verification & Cache::lock double-submit guard in process()), outes/web.php, RegisterController, ProfileVerifyController, MyAccountController, and AppServiceProvider.
+- **UI:** Updated esources/views/cart/checkout.blade.php with guest-only Email OTP modal, Verify Email button, Verified badge, resend countdown, and email-change invalidation.
+- **Verification:** php -l passed on all PHP files, php artisan view:cache passed, Pest suite (GuestCheckoutOtpAndOrderLinkingTest + GuestCartMergeTest) passed: **7 passed (61 assertions)**.
+
+---
+
+## 2026-12-01 — Admin Category Inline Attribute Creation & Searchable Dropdowns
+- **Controller:** Added case-insensitive duplicate attribute name validation in App\Http\Controllers\Admin\CatalogController::saveAttribute().
+- **Admin Layout:** Loaded select2.full.min.js globally in esources/views/layouts/admin.blade.php with Bootstrap 5 modal dropdownParent support and reusable initAdminSearchableSelect() / efreshAdminSearchableSelect() helpers.
+- **Catalog Modal:** Added + New Attribute button beside .a-attr in esources/views/admin/catalog/index.blade.php + #quickAttrModal to create attributes inline and auto-select them without losing unsaved category fields.
+- **Admin Dropdowns:** Applied .js-searchable-select across dmin/products/create.blade.php, edit.blade.php, index.blade.php, dmin/brands/index.blade.php, dmin/catalog/index.blade.php, and updated dmin/products/partials/brand-category-script.blade.php for AJAX brand refresh.
+- **Verification:** php -l, php artisan view:cache, and Pest AdminCatalogAttributeAndSearchableSelectTest (**2 passed, 22 assertions**).
+
+---
+
+## 2026-12-02 — Admin Product Multi-Image & Colour-Grouped Variant Galleries
+- **Services & Models:** Extended ProductImageService (ttribute_option_id, ariant_id, is_primary, ensurePrimary(), reference-safe delete()) and updated ProductVariant::getVariantImagesAttribute() + catalog/details.blade.php to sort is_primary desc first.
+- **Controller:** Updated Admin\ProductController (create, store, edit, update, createCustomVariants) inside DB::transaction() with rollback file cleanup. Fixed 2D file array detection ($request->file('color_images', []) / ariant_multi_images) instead of hasFile() which only inspects 1 level deep.
+- **Views & Partials:** Created dmin/products/partials/image-gallery-script.blade.php and ariant-color-galleries-script.blade.php; upgraded dmin/products/create.blade.php and dmin/products/edit.blade.php.
+- **Verification:** php -l, php artisan view:cache, and Pest AdminProductMultiImageAndVariantGalleryTest (**1 passed, 23 assertions**).
+
+---
+
+## 2026-12-02 — Unified Admin Product Create & Edit (Pricing Modes, Quick Colour & Category Attributes)
+- **Service:** Created App\Services\AdminProductFormService (category attributes, quick colour creation, wholesale tier overlap validation, common/variant tier syncing, product_attribute_values saving, and Schema::hasColumn guarded listing summary sync).
+- **Routes & Controller:** Added dmin.products.category-attributes and dmin.products.quick-color in outes/web.php; updated Admin\ProductController (create, store, edit, update, createCustomVariants).
+- **Views:** Created category-attributes-section.blade.php & quick-color-modal.blade.php; updated ariant-color-galleries-script.blade.php, create.blade.php, and edit.blade.php.
+- **Verification:** php -l, php artisan view:cache, and Pest (AdminProductUnifiedFormTest + AdminProductMultiImageAndVariantGalleryTest: **3 passed, 49 assertions**).

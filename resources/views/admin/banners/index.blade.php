@@ -94,7 +94,7 @@
                                     <i class="fa fa-edit"></i>
                                 </button>
                                 <form method="POST" action="{{ route('admin.banners.destroy', $b) }}" class="d-inline"
-                                    onsubmit="return confirm('Delete this banner?')">
+                                    data-confirm="Delete this banner?" data-confirm-title="Delete Banner?">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-sm btn-icon btn-danger" title="Delete"><i class="fa fa-trash"></i></button>
                                 </form>

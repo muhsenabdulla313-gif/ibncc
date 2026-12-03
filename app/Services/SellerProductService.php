@@ -85,6 +85,7 @@ class SellerProductService
             'uuid' => $p->uuid, 'id' => $p->id,
             'title' => $p->title, 'slug' => $p->slug,
             'category_id' => $p->category_id, 'category_path' => $path,
+            'brand_id'   => $p->brand_id,
             'brand_name' => $p->brand?->name,
             'unit_id' => $p->unit_id, 'unit_name' => $p->unit?->name, 'unit_allow_decimal' => (bool) $p->unit?->allow_decimal,
             'sale_type' => $p->sale_type, 'status' => $p->status, 'rejection_reason' => $p->rejection_reason,

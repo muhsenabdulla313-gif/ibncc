@@ -447,7 +447,7 @@
                     <a href="{{ route('products.show', $product->slug) }}" target="_blank" class="btn btn-outline-info w-100 btn-round mb-2">
                         <i class="fa fa-external-link-alt me-1"></i> View on Store
                     </a>
-                    <form method="POST" action="{{ route('admin.products.destroy', $product->slug) }}" onsubmit="return confirm('Are you sure you want to delete this product? All tiers will also be deleted.')">
+                    <form method="POST" action="{{ route('admin.products.destroy', $product->slug) }}" data-confirm="Are you sure you want to delete this product? All tiers will also be deleted." data-confirm-title="Delete Product?">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-outline-danger w-100 btn-round">

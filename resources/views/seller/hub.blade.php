@@ -419,7 +419,7 @@
                       <td>{{ $i->title }}</td>
                       <td>{{ rtrim(rtrim(number_format($i->qty, 3, '.', ''), '0'), '.') }}</td>
                       <td>₹{{ number_format($i->line_total, 2) }}</td>
-                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ ucfirst($i->status) }}</span></td>
+                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ \App\Models\OrderItem::statusLabel($i->status) }}</span></td>
                       <td><a class="seller-order-link" href="#" data-item="{{ $i->id }}">See Details</a></td>
                     </tr>
                   @empty
@@ -454,7 +454,7 @@
                       <td>{{ $i->title }}</td>
                       <td>{{ rtrim(rtrim(number_format($i->qty, 3, '.', ''), '0'), '.') }} {{ $i->unit_name }}</td>
                       <td>₹{{ rtrim(rtrim(number_format($i->unit_price, 4, '.', ','), '0'), '.') }}</td>
-                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ ucfirst($i->status) }}</span></td>
+                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ \App\Models\OrderItem::statusLabel($i->status) }}</span></td>
                       <td><a class="seller-order-link" href="#" data-item="{{ $i->id }}">See Details</a></td>
                     </tr>
                   @empty

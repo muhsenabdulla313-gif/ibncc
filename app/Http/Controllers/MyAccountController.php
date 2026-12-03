@@ -7,6 +7,7 @@ use App\Models\Diocese;
 use App\Models\Forane;
 use App\Models\Parish;
 use App\Models\Rite;
+use App\Services\OrderLinkingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -138,6 +139,10 @@ class MyAccountController extends Controller
         }
 
         $user->update($userUpdates);
+
+        if ($emailChanged) {
+            app(OrderLinkingService::class)->linkGuestOrdersToUser($user->fresh());
+        }
 
         // Update Profile fields
         $profileUpdates = [];

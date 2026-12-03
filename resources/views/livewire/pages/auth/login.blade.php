@@ -20,7 +20,13 @@ new #[Layout('layouts.guest')] class extends Component
 
         Session::regenerate();
 
-        $this->redirectIntended(default: route('dashboard', absolute: false), navigate: true);
+        $user = auth()->user()?->loadMissing('role');
+        if ($user && $user->isApprover()) {
+            $this->redirect(route('staff.dashboard', absolute: false), navigate: false);
+            return;
+        }
+
+        $this->redirectIntended(default: url('/'), navigate: true);
     }
 }; ?>
 

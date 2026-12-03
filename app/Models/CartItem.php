@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class CartItem extends Model
 {
-    protected $fillable = ['user_id', 'product_id', 'variant_id', 'qty'];
+    protected $fillable = ['user_id', 'product_id', 'variant_id', 'mode', 'qty'];
 
     protected function casts(): array
     {

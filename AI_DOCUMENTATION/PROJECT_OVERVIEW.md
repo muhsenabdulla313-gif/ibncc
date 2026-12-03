@@ -42,3 +42,5 @@
 3. **Admin:**
    - Manages global catalog hierarchy (Categories up to depth 2, Attribute Groups, Attributes, Attribute Options, Units, Brands).
    - Moderates submitted products.
+
+- **Guest Checkout & Order Linking:** Non-members can verify their email via 6-digit OTP during checkout (uyer_id = NULL), and their past guest orders automatically link to their account upon member registration or email verification.

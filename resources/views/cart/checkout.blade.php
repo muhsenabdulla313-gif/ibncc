@@ -76,6 +76,164 @@
     border-radius: 4px;
     text-transform: uppercase;
 }
+.guest-email-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.guest-email-row input {
+    flex: 1;
+}
+.btn-verify-email {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s ease;
+}
+.btn-verify-email:hover {
+    background: #dbeafe;
+}
+.email-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.guest-otp-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 16px;
+}
+.guest-otp-backdrop.is-open {
+    display: flex;
+}
+.guest-otp-modal {
+    background: #fff;
+    border-radius: 14px;
+    max-width: 420px;
+    width: 100%;
+    padding: 24px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    border: 1px solid #e2e8f0;
+    position: relative;
+}
+.guest-otp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.guest-otp-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f2a4a;
+}
+.guest-otp-close {
+    background: none;
+    border: none;
+    font-size: 20px;
+    color: #64748b;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 6px;
+}
+.guest-otp-sub {
+    font-size: 13px;
+    color: #475569;
+    margin: 0 0 14px;
+    line-height: 1.5;
+}
+.guest-otp-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    text-align: center;
+    color: #0f172a;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+}
+.guest-otp-input:focus {
+    border-color: #2563eb;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+.guest-otp-msg {
+    font-size: 13px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    display: none;
+}
+.guest-otp-msg.is-error {
+    display: block;
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}
+.guest-otp-msg.is-success {
+    display: block;
+    background: #f0fdf4;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+.guest-otp-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+}
+.btn-otp-secondary {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-otp-secondary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.btn-otp-primary {
+    flex: 1;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    background: #1e5bb8;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-otp-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
 </style>
 @endpush
 
@@ -159,8 +317,23 @@
                             </div>
 
                             <div class="pay-input-group full-width">
-                                <label for="buyer_email">Email Address <span style="color: #64748b; font-weight: 400;">(Optional)</span></label>
-                                <input type="email" id="buyer_email" name="buyer_email" value="{{ old('buyer_email', $defaultAddress['email']) }}" placeholder="e.g. you@example.com" />
+                                @if($isGuest)
+                                    <label for="buyer_email">Email Address <span class="req">*</span> <span style="color: #64748b; font-weight: 400;">(OTP verification required)</span></label>
+                                    <div class="guest-email-row">
+                                        <input type="email" id="buyer_email" name="buyer_email"
+                                               value="{{ old('buyer_email', $defaultAddress['email']) }}"
+                                               required placeholder="e.g. you@example.com" />
+                                        <button type="button" class="btn-verify-email" id="btnOpenGuestOtp">
+                                            <i class="fa-solid fa-envelope-circle-check"></i> Verify Email
+                                        </button>
+                                        <span class="email-verified-badge" id="guestEmailVerifiedBadge" style="display: none;">
+                                            <i class="fa-solid fa-circle-check"></i> Verified
+                                        </span>
+                                    </div>
+                                @else
+                                    <label for="buyer_email">Email Address <span style="color: #64748b; font-weight: 400;">(Optional)</span></label>
+                                    <input type="email" id="buyer_email" name="buyer_email" value="{{ old('buyer_email', $defaultAddress['email']) }}" placeholder="e.g. you@example.com" />
+                                @endif
                             </div>
 
                             <div class="pay-input-group full-width">
@@ -296,6 +469,26 @@
         </form>
     </div>
 </main>
+
+@if($isGuest)
+<div class="guest-otp-backdrop" id="guestOtpBackdrop" role="dialog" aria-modal="true" aria-labelledby="guestOtpTitle">
+    <div class="guest-otp-modal">
+        <div class="guest-otp-head">
+            <h3 class="guest-otp-title" id="guestOtpTitle">Verify Your Email</h3>
+            <button type="button" class="guest-otp-close" id="btnCloseGuestOtp" aria-label="Close">&times;</button>
+        </div>
+        <p class="guest-otp-sub">
+            We will send a 6-digit verification code to <strong id="guestOtpEmailDisplay"></strong>. Enter the code below to continue your checkout.
+        </p>
+        <div class="guest-otp-msg" id="guestOtpMsg" role="alert"></div>
+        <input type="text" id="guestOtpInput" class="guest-otp-input" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="••••••" autocomplete="one-time-code" />
+        <div class="guest-otp-actions">
+            <button type="button" class="btn-otp-secondary" id="btnSendGuestOtp">Send OTP</button>
+            <button type="button" class="btn-otp-primary" id="btnVerifyGuestOtp">Verify &amp; Continue</button>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
@@ -309,12 +502,245 @@ function fillAddress(name, phone, street, city, state, pin) {
     if (pin)    document.getElementById('pin').value = pin;
 }
 
-document.getElementById('checkoutForm')?.addEventListener('submit', function () {
-    const btn = document.getElementById('btnPayNow');
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing Order...';
+(function () {
+    const form = document.getElementById('checkoutForm');
+    const payBtn = document.getElementById('btnPayNow');
+    const isGuest = @json($isGuest);
+
+    if (!form) return;
+
+    function lockSubmitButton() {
+        if (payBtn) {
+            payBtn.disabled = true;
+            payBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing Order...';
+        }
     }
-});
+
+    if (!isGuest) {
+        form.addEventListener('submit', function () {
+            lockSubmitButton();
+        });
+        return;
+    }
+
+    const emailInput = document.getElementById('buyer_email');
+    const openBtn = document.getElementById('btnOpenGuestOtp');
+    const badge = document.getElementById('guestEmailVerifiedBadge');
+    const backdrop = document.getElementById('guestOtpBackdrop');
+    const closeBtn = document.getElementById('btnCloseGuestOtp');
+    const emailDisplay = document.getElementById('guestOtpEmailDisplay');
+    const otpMsg = document.getElementById('guestOtpMsg');
+    const otpInput = document.getElementById('guestOtpInput');
+    const sendBtn = document.getElementById('btnSendGuestOtp');
+    const verifyBtn = document.getElementById('btnVerifyGuestOtp');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+    let verifiedEmail = @json($verifiedGuestEmail ?? null);
+    let cooldownTimer = null;
+    let cooldownRemaining = 0;
+    let pendingAutoSubmit = false;
+    let isSubmitting = false;
+
+    function normalizeEmail(val) {
+        return (val || '').trim().toLowerCase();
+    }
+
+    function isCurrentlyVerified() {
+        const current = normalizeEmail(emailInput?.value);
+        return Boolean(current && verifiedEmail && current === verifiedEmail);
+    }
+
+    function syncEmailUi() {
+        const verified = isCurrentlyVerified();
+        if (badge) badge.style.display = verified ? 'inline-flex' : 'none';
+        if (openBtn) openBtn.style.display = verified ? 'none' : 'inline-block';
+    }
+
+    function showMsg(text, type) {
+        if (!otpMsg) return;
+        otpMsg.textContent = text;
+        otpMsg.className = 'guest-otp-msg ' + (type === 'success' ? 'is-success' : 'is-error');
+    }
+
+    function clearMsg() {
+        if (!otpMsg) return;
+        otpMsg.textContent = '';
+        otpMsg.className = 'guest-otp-msg';
+    }
+
+    function startCooldown(seconds) {
+        clearInterval(cooldownTimer);
+        cooldownRemaining = seconds || 30;
+        if (!sendBtn) return;
+        sendBtn.disabled = true;
+        sendBtn.textContent = `Resend (${cooldownRemaining}s)`;
+        cooldownTimer = setInterval(function () {
+            cooldownRemaining--;
+            if (cooldownRemaining <= 0) {
+                clearInterval(cooldownTimer);
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Resend OTP';
+            } else {
+                sendBtn.textContent = `Resend (${cooldownRemaining}s)`;
+            }
+        }, 1000);
+    }
+
+    function openModal(autoSend) {
+        const email = normalizeEmail(emailInput?.value);
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            emailInput?.focus();
+            alert('Please enter a valid email address first.');
+            return;
+        }
+        emailDisplay.textContent = email;
+        otpInput.value = '';
+        clearMsg();
+        backdrop.classList.add('is-open');
+        otpInput.focus();
+
+        if (autoSend && cooldownRemaining <= 0) {
+            sendOtp();
+        }
+    }
+
+    function closeModal() {
+        backdrop.classList.remove('is-open');
+        pendingAutoSubmit = false;
+    }
+
+    async function sendOtp() {
+        const email = normalizeEmail(emailInput?.value);
+        if (!email) return;
+
+        clearMsg();
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending...';
+
+        try {
+            const res = await fetch('{{ route("checkout.otp.send") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ email })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showMsg(data.message || 'Could not send OTP.', 'error');
+                if (data.cooldown) {
+                    startCooldown(data.cooldown);
+                } else {
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = 'Resend OTP';
+                }
+                return;
+            }
+            showMsg(data.message || 'OTP sent to your email.', 'success');
+            startCooldown(data.cooldown || 30);
+        } catch (err) {
+            showMsg('Network error while sending OTP. Please try again.', 'error');
+            sendBtn.disabled = false;
+            sendBtn.textContent = 'Send OTP';
+        }
+    }
+
+    async function verifyOtp() {
+        const email = normalizeEmail(emailInput?.value);
+        const otp = (otpInput?.value || '').trim();
+        if (!/^\d{6}$/.test(otp)) {
+            showMsg('Please enter the 6-digit verification code.', 'error');
+            otpInput?.focus();
+            return;
+        }
+
+        clearMsg();
+        verifyBtn.disabled = true;
+        verifyBtn.textContent = 'Verifying...';
+
+        try {
+            const res = await fetch('{{ route("checkout.otp.verify") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ email, otp })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showMsg(data.message || 'Invalid verification code.', 'error');
+                verifyBtn.disabled = false;
+                verifyBtn.textContent = 'Verify & Continue';
+                return;
+            }
+
+            verifiedEmail = data.email || email;
+            syncEmailUi();
+            showMsg('Email verified! Continuing checkout...', 'success');
+            verifyBtn.disabled = false;
+            verifyBtn.textContent = 'Verify & Continue';
+
+            const shouldSubmit = pendingAutoSubmit;
+            setTimeout(function () {
+                backdrop.classList.remove('is-open');
+                if (shouldSubmit && !isSubmitting) {
+                    isSubmitting = true;
+                    lockSubmitButton();
+                    form.submit();
+                }
+            }, 350);
+        } catch (err) {
+            showMsg('Network error while verifying OTP. Please try again.', 'error');
+            verifyBtn.disabled = false;
+            verifyBtn.textContent = 'Verify & Continue';
+        }
+    }
+
+    emailInput?.addEventListener('input', function () {
+        if (!isCurrentlyVerified()) {
+            verifiedEmail = null;
+        }
+        syncEmailUi();
+    });
+
+    openBtn?.addEventListener('click', function () {
+        pendingAutoSubmit = false;
+        openModal(true);
+    });
+
+    closeBtn?.addEventListener('click', closeModal);
+    backdrop?.addEventListener('click', function (e) {
+        if (e.target === backdrop) closeModal();
+    });
+    sendBtn?.addEventListener('click', sendOtp);
+    verifyBtn?.addEventListener('click', verifyOtp);
+    otpInput?.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            verifyOtp();
+        }
+    });
+
+    form.addEventListener('submit', function (e) {
+        if (isSubmitting) {
+            e.preventDefault();
+            return;
+        }
+        if (!isCurrentlyVerified()) {
+            e.preventDefault();
+            pendingAutoSubmit = true;
+            openModal(true);
+            return;
+        }
+        isSubmitting = true;
+        lockSubmitButton();
+    });
+
+    syncEmailUi();
+})();
 </script>
 @endpush

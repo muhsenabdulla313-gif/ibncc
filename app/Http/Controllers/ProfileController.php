@@ -31,8 +31,8 @@ class ProfileController extends Controller
         'church' => ['rite', 'diocese', 'forane', 'parish'],
         'personal' => ['name', 'dob', 'gender', 'blood_group'],
         'contact' => ['phone', 'email', 'whatsapp', 'preferred_contact'],
-        'permanent' => ['house', 'district', 'state', 'country', 'pin'],
-        'present' => ['house', 'district', 'state', 'country', 'pin'],
+        'permanent' => ['house', 'country', 'state', 'district', 'pin'],
+        'present' => ['house', 'country', 'state', 'district', 'pin'],
         'employment' => ['employment_status', 'organization', 'work_mode', 'experience_years'],
         'job' => ['job_category', 'job'],
     ];
@@ -99,9 +99,31 @@ class ProfileController extends Controller
             ->all();
 
         $similar = User::with('profile.job', 'presentAddress.district')
-            ->whereHas('role', fn($q) => $q->whereNotIn('name', ['admin', 'guest']))
+            ->where('approval_status', 'approved')
+            ->whereHas('role', fn($q) => $q->whereNotIn('name', ['admin', 'guest', 'approver']))
             ->where('id', '!=', $user->id)
             ->latest()->limit(7)->get();
+
+        $churchTree = [];
+        DB::table('parishes as p')
+            ->join('foranes as f', 'f.id', '=', 'p.forane_id')
+            ->join('dioceses as d', 'd.id', '=', 'f.diocese_id')
+            ->join('rites as r', 'r.id', '=', 'd.rite_id')
+            ->orderBy('r.name')->orderBy('d.name')->orderBy('f.name')->orderBy('p.name')
+            ->get(['r.name as rite', 'd.name as diocese', 'f.name as forane', 'p.name as parish'])
+            ->each(function ($row) use (&$churchTree) {
+                $churchTree[$row->rite][$row->diocese][$row->forane][] = $row->parish;
+            });
+
+        $geoTree = [];
+        DB::table('districts as d')
+            ->join('states as s', 's.id', '=', 'd.state_id')
+            ->join('countries as c', 'c.id', '=', 's.country_id')
+            ->orderBy('c.name')->orderBy('s.name')->orderBy('d.name')
+            ->get(['c.name as country', 's.name as state', 'd.name as district'])
+            ->each(function ($row) use (&$geoTree) {
+                $geoTree[$row->country][$row->state][] = $row->district;
+            });
 
         return view('members.show', [
             'user' => $user,
@@ -109,6 +131,8 @@ class ProfileController extends Controller
             'present' => $user->presentAddress,
             'permanent' => $user->permanentAddress,
             'similar' => $similar,
+            'geoTree' => $geoTree,
+            'churchTree' => $churchTree,
             'isOwner' => $isOwner,
             'profileUrl' => route('members.show', $user->uuid),
             'notice' => config('site.notice', 'GLOBAL BUSINESS CONCLAVE — 13th September, 9 AM to 8 PM — Monsoon Empress Hotel, NH Bypass, Palarivattom, Kochi'),
@@ -133,6 +157,8 @@ class ProfileController extends Controller
 
 
         return match ($request->input('action')) {
+            'cover.delete' => $this->coverDelete($request, $user),
+            'gallery.delete' => $this->galleryDelete($request, $user),
             'section' => $this->section($request, $user),
             'brief' => $this->brief($request, $user),
             'work' => $this->work($request, $user),
@@ -144,6 +170,28 @@ class ProfileController extends Controller
             'password' => $this->password($request, $user),
             default => abort(422, 'Unknown action.'),
         };
+    }
+
+    private function coverDelete(Request $request, User $user): JsonResponse
+    {
+        $old = $user->profile->cover;
+        $user->profile()->updateOrCreate([], ['cover' => null]);
+
+        if ($old) {
+            Storage::disk('public')->delete($old);
+        }
+
+        return response()->json(['message' => 'Deleted']);
+    }
+
+    private function galleryDelete(Request $request, User $user): JsonResponse
+    {
+        $data = $request->validate(['id' => 'required|integer']);
+        $img = $user->galleryImages()->findOrFail($data['id']);
+        Storage::disk('public')->delete($img->path);
+        $img->delete();
+
+        return response()->json(['message' => 'Deleted']);
     }
 
     /* ---------------- detail sections (church, personal, ...) ---------------- */

@@ -80,6 +80,9 @@
     clearFrom(l + 1);
     const hit = catItems[l].find((i) => String(i.id) === String(id));
     if (id && hit && hit.has_children) run(null, () => loadLevel(l + 1, id));
+    // refresh brand dropdown whenever a category combo changes
+    const leaf = leafCategory();
+    refreshBrands(leaf || null);
   }));
   async function setCategoryPath(path) {
     await loadLevel(0); clearFrom(1);
@@ -163,7 +166,10 @@
       if (act === 'view') return openProductView(uuid);
       if (act === 'edit') return openProduct(uuid, 'add-edit');
       if (act === 'delete') {
-        if (!confirm('Delete this product? Past orders keep their details.')) return;
+        const ok = window.IBNCCNotify
+          ? await window.IBNCCNotify.confirm({ title: 'Delete Product?', text: 'Delete this product? Past orders keep their details.', confirmText: 'Yes, Delete', danger: true })
+          : confirm('Delete this product? Past orders keep their details.');
+        if (!ok) return;
         await api('DELETE', R.product + '/' + uuid);
         if (st.product && st.product.uuid === uuid) newProduct(false);
         toast('Product deleted.'); return loadList();
@@ -255,6 +261,8 @@
     $('#formAddEdit').reset(); $('#addEditTitle').textContent = 'Add product';
     $('#productSaleType').value = st.mode === 'trading' ? 'wholesale' : 'retail';
     renderImages(); setCategoryPath([]); $('#currentBar').hidden = true;
+    // reset brand dropdown
+    refreshBrands(null);
     if (navigate) go('add-edit');
   }
 
@@ -267,11 +275,48 @@
     m.hidden = !notes.length; m.textContent = notes.join('  —  ');
   }
 
+  /* ---------- Brand dropdown (category-scoped) ---------- */
+  async function refreshBrands(categoryId) {
+    const sel = $('#productBrandSelect');
+    const hint = $('#brandLoadingHint');
+    const reqBtn = $('#requestBrandBtn');
+    if (!sel) return;
+    const prevVal = sel.value;
+    sel.innerHTML = '<option value="">Generic / Unbranded</option>';
+    if (!categoryId) {
+      if (hint) hint.textContent = 'Select a category first to load available brands.';
+      if (reqBtn) reqBtn.hidden = true;
+      return;
+    }
+    try {
+      const data = await api('GET', R.categoryBrands + '/' + categoryId + '/brands');
+      const list = data.brands || [];
+      list.forEach((b) => {
+        const opt = document.createElement('option');
+        opt.value = String(b.id); opt.textContent = b.name;
+        sel.appendChild(opt);
+      });
+      // try to restore previous selection
+      if (prevVal) sel.value = prevVal;
+      if (hint) hint.textContent = list.length ? list.length + ' brand(s) available.' : 'No brands assigned yet. Request a new brand below.';
+      if (reqBtn) reqBtn.hidden = false;
+    } catch {
+      if (hint) hint.textContent = 'Could not load brands.';
+    }
+  }
+
   /* ---------- Add / edit ---------- */
   function fillAddEdit(p) {
     $('#addEditTitle').textContent = 'Edit product';
     $('#productName').value = p.title; $('#productSaleType').value = p.sale_type;
-    $('#productBrand').value = p.brand_name || ''; $('#productSku').value = p.sku || '';
+    // Category-scoped brand dropdown: refresh brands then restore selection
+    const brandSel = $('#productBrandSelect');
+    if (brandSel) {
+      refreshBrands(p.category_id || null).then(() => {
+        if (p.brand_id) brandSel.value = String(p.brand_id);
+      });
+    }
+    $('#productSku').value = p.sku || '';
     $('#productModel').value = p.model_no || ''; $('#productShort').value = p.short_description || '';
     $('#productDescription').value = p.description || '';
     st.images = p.images.map((i) => ({ id: i.id, url: i.url, primary: i.is_primary })); st.removed = [];
@@ -308,7 +353,7 @@
       if (!leafCategory()) throw new Error('Select a category (down to the most specific level).');
       const fd = new FormData();
       fd.append('title', title); fd.append('sale_type', $('#productSaleType').value); fd.append('category_id', leafCategory());
-      fd.append('brand_name', $('#productBrand').value); fd.append('sku', $('#productSku').value); fd.append('model_no', $('#productModel').value);
+      fd.append('brand_id', $('#productBrandSelect')?.value || ''); fd.append('sku', $('#productSku').value); fd.append('model_no', $('#productModel').value);
       fd.append('short_description', $('#productShort').value); fd.append('description', $('#productDescription').value);
       fd.append('action', (e.submitter && e.submitter.dataset.save) || 'submit');
       const fresh = st.images.filter((i) => i.file);
@@ -484,7 +529,10 @@
     if (add) return add.parentElement.querySelector('.vp-file').click();
     const del = e.target.closest('.vp-del');
     if (del) run(del, async () => {
-      if (!confirm('Remove this photo?')) return;
+      const ok = window.IBNCCNotify
+        ? await window.IBNCCNotify.confirm({ title: 'Remove Photo?', text: 'Remove this photo from the variant gallery?', confirmText: 'Remove', danger: true })
+        : confirm('Remove this photo?');
+      if (!ok) return;
       const res = await api('DELETE', pUrl('/photos/' + del.dataset.img)); setProduct(res.product); toast(res.message);
     });
   });
@@ -558,7 +606,10 @@
     });
   });
   $('#disableBulk').addEventListener('click', (e) => run(e.currentTarget, async () => {
-    if (!confirm('Turn off bulk selling? Wholesale price tiers will be removed.')) return;
+    const ok = window.IBNCCNotify
+      ? await window.IBNCCNotify.confirm({ title: 'Disable Bulk Selling?', text: 'Turn off bulk selling? Wholesale price tiers will be removed.', confirmText: 'Turn Off', danger: true })
+      : confirm('Turn off bulk selling? Wholesale price tiers will be removed.');
+    if (!ok) return;
     const res = await api('DELETE', pUrl('/bulk-rule')); setProduct(res.product); toast(res.message);
   }));
 
@@ -626,9 +677,16 @@
   });
   const addr = (a) => !a ? '—' : typeof a === 'string' ? esc(a) : Object.entries(a).filter(([, v]) => v).map(([k, v]) => `<div><small>${esc(k.replace(/_/g, ' '))}:</small> ${esc(v)}</div>`).join('');
   function renderOrder(o) {
-    const opts = [o.status, ...o.next].map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('');
+    const labelOf = (s) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const statusLabel = o.status_label || labelOf(o.status);
+    const nextOpts = Array.isArray(o.next_options)
+      ? o.next_options
+      : (o.next || []).map((s) => ({ value: s, label: labelOf(s) }));
+    const opts = [{ value: o.status, label: statusLabel + ' (Current)' }, ...nextOpts]
+      .map((opt) => `<option value="${esc(opt.value)}" ${opt.value === o.status ? 'selected' : ''}>${esc(opt.label)}</option>`)
+      .join('');
     $('#orderModalBody').innerHTML = `
-      <h3 id="orderModalTitle">${o.price_type === 'wholesale' ? 'Bulk request' : 'Order'} #${esc(o.order_no)} <span class="seller-pill is-${o.status}">${o.status}</span></h3>
+      <h3 id="orderModalTitle">${o.price_type === 'wholesale' ? 'Bulk request' : 'Order'} #${esc(o.order_no)} <span class="seller-pill is-${esc(o.status)}">${esc(statusLabel)}</span></h3>
       <p class="hint">Placed ${esc(o.date)}${o.contacted_at ? ' · contacted ' + esc(o.contacted_at) : ''}</p>
       <div class="seller-modal-grid">
         <div><h4>Buyer</h4><p><strong>${esc(o.buyer.name)}</strong><br><a href="tel:${esc(o.buyer.phone)}">${esc(o.buyer.phone)}</a>${o.buyer.email ? `<br><a href="mailto:${esc(o.buyer.email)}">${esc(o.buyer.email)}</a>` : ''}</p></div>
@@ -640,15 +698,24 @@
         <td>${o.qty} ${esc(o.unit_name)} × ${money(o.unit_price)}</td><td><strong>${money(o.line_total)}</strong><br><small>incl. tax ${money(o.tax_amount)} (${o.tax_rate}%)</small></td></tr></tbody></table>
       ${o.buyer_note ? `<h4>Buyer note</h4><p>${esc(o.buyer_note)}</p>` : ''}
       <div class="seller-form-grid" style="margin-top:12px">
-        <div class="seller-field"><label>Status</label><select id="ordStatus" class="seller-select">${opts}</select></div>
+        <div class="seller-field"><label>Status</label><select id="ordStatus" class="seller-select" ${nextOpts.length ? '' : 'disabled'}>${opts}</select></div>
         <div class="seller-field full"><label>Your note (private)</label><textarea id="ordNote" rows="2" maxlength="1000">${esc(o.seller_note || '')}</textarea></div>
       </div>
       <div class="seller-actions"><button type="button" class="seller-btn seller-btn-primary" id="ordSave">Save</button><button type="button" class="seller-btn seller-btn-ghost" data-close>Close</button></div>`;
     modal.hidden = false;
     $('#ordSave').onclick = (ev) => run(ev.currentTarget, async () => {
-      const res = await api('PUT', R.orders + '/' + o.id, { status: $('#ordStatus').value, seller_note: $('#ordNote').value });
+      const nextStatus = $('#ordStatus').value;
+      if (nextStatus !== o.status && ['delivered', 'cancelled', 'returned'].includes(nextStatus)) {
+        const confirmMsg = `Confirm changing order #${o.order_no} status to "${labelOf(nextStatus)}"?`;
+        const ok = window.IBNCCNotify
+          ? await window.IBNCCNotify.confirm({ title: 'Update Order Status?', text: confirmMsg, confirmText: 'Confirm', danger: nextStatus === 'cancelled' })
+          : window.confirm(confirmMsg);
+        if (!ok) return;
+      }
+      const res = await api('PUT', R.orders + '/' + o.id, { status: nextStatus, seller_note: $('#ordNote').value });
       toast(res.message); renderOrder(res.order);
-      $$(`[data-order-status="${o.id}"]`).forEach((b) => { b.textContent = res.order.status[0].toUpperCase() + res.order.status.slice(1); b.className = 'seller-pill is-' + res.order.status; });
+      const updatedLabel = res.order.status_label || labelOf(res.order.status);
+      $$(`[data-order-status="${o.id}"]`).forEach((b) => { b.textContent = updatedLabel; b.className = 'seller-pill is-' + res.order.status; });
     });
   }
 
@@ -675,6 +742,89 @@
       const res = await api('POST', R.store, fd);
       toast(res.message || 'Store settings updated successfully.');
     });
+  });
+
+  /* ---------- Brand Requests ---------- */
+  async function loadBrandRequests() {
+    const body = $('#brandRequestsBody');
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="5" class="seller-empty">Loading…</td></tr>';
+    try {
+      const rows = await api('GET', R.brandRequests);
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="5" class="seller-empty">No brand requests yet. Click "Request New Brand" to get started.</td></tr>';
+        return;
+      }
+      const PILL = { pending: 'is-pending', approved: 'is-active', rejected: 'is-rejected' };
+      const LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
+      body.innerHTML = rows.map((r) => `<tr>
+        <td><strong>${esc(r.brand_name)}</strong></td>
+        <td><span style="font-size:12px;color:#64748b;">${esc(r.category_name || '—')}</span></td>
+        <td><span class="seller-pill ${PILL[r.status] || ''}">${LABEL[r.status] || esc(r.status)}</span></td>
+        <td style="max-width:200px;font-size:12px;color:#64748b;">${r.admin_notes ? esc(r.admin_notes) : '—'}</td>
+        <td style="font-size:12px;white-space:nowrap;">${esc(r.created_at || '')}</td>
+      </tr>`).join('');
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="5" class="seller-empty" style="color:#dc2626;">${esc(err.message || 'Failed to load.')}</td></tr>`;
+    }
+  }
+
+  // Populate brand request modal category dropdown from roots
+  async function populateBrCategorySelect() {
+    const sel = $('#brCategory');
+    if (!sel || sel.options.length > 1) return; // already populated
+    // load all leaf-ish categories: roots that have no children shown as options, children via AJAX
+    async function addOptions(parentId, prefix) {
+      const items = parentId
+        ? await api('GET', R.children + '?parent_id=' + parentId)
+        : C.roots;
+      for (const item of items) {
+        if (!item.has_children) {
+          const opt = document.createElement('option');
+          opt.value = item.id; opt.textContent = prefix + item.name;
+          sel.appendChild(opt);
+        } else {
+          await addOptions(item.id, prefix + item.name + ' › ');
+        }
+      }
+    }
+    await addOptions(null, '');
+  }
+
+  function openBrandReqModal() {
+    const modal = $('#brandReqModal');
+    if (!modal) return;
+    modal.hidden = false;
+    populateBrCategorySelect();
+  }
+  function closeBrandReqModal() {
+    const modal = $('#brandReqModal');
+    if (modal) modal.hidden = true;
+  }
+
+  $('#newBrandRequestBtn')?.addEventListener('click', openBrandReqModal);
+  $('#requestBrandBtn')?.addEventListener('click', openBrandReqModal);
+  $('#closeBrandReqModal')?.addEventListener('click', closeBrandReqModal);
+  $('#cancelBrandReqModal')?.addEventListener('click', closeBrandReqModal);
+  $('#brandReqModalBackdrop')?.addEventListener('click', closeBrandReqModal);
+
+  $('#brandReqForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    run($('#brSubmitBtn'), async () => {
+      const fd = new FormData($('#brandReqForm'));
+      await api('POST', R.brandRequestStore, fd);
+      toast('Brand request submitted. Admin will review it shortly.');
+      closeBrandReqModal();
+      $('#brandReqForm').reset();
+      loadBrandRequests();
+    });
+  });
+
+  // hook navigation: load brand requests when switching to that panel
+  const _origGo = go; // capture reference before override isn't possible since go is in same scope
+  // Instead: intercept via the existing nav click handlers
+  $$('.seller-nav-item[data-panel="brand-requests"]').forEach((btn) => {
+    btn.addEventListener('click', () => setTimeout(loadBrandRequests, 50));
   });
 
   /* ---------- init ---------- */

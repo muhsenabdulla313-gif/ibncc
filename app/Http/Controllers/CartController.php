@@ -21,10 +21,10 @@ class CartController extends Controller
         $processed = $this->buildCartData($rawCart);
 
         return view('cart.index', [
-            'items'     => $processed['items'],
-            'subtotal'  => $processed['subtotal'],
-            'discount'  => $processed['discount'],
-            'total'     => $processed['total'],
+            'items' => $processed['items'],
+            'subtotal' => $processed['subtotal'],
+            'discount' => $processed['discount'],
+            'total' => $processed['total'],
             'cartCount' => $processed['count'],
         ]);
     }
@@ -37,8 +37,8 @@ class CartController extends Controller
         $request->validate([
             'product_id' => 'required|integer|exists:products,id',
             'variant_id' => 'nullable|integer|exists:product_variants,id',
-            'qty'        => 'required|numeric|min:0.001',
-            'mode'       => 'nullable|string|in:retail,wholesale',
+            'qty' => 'required|numeric|min:0.001',
+            'mode' => 'nullable|string|in:retail,wholesale',
         ]);
 
         $product = Product::with(['variants', 'priceTiers', 'unit'])
@@ -61,13 +61,13 @@ class CartController extends Controller
             ], 422);
         }
 
-        $qty  = (float) $request->qty;
+        $qty = (float) $request->qty;
         $mode = $request->input('mode') ?: ($product->sale_type === 'wholesale' ? 'wholesale' : 'retail');
 
         // Wholesale MOQ & Max order validation
         if ($mode === 'wholesale') {
             $minOrderQty = max(1, (float) ($product->min_order_qty ?? 1));
-            $unitName    = $product->unit?->name ?? 'units';
+            $unitName = $product->unit?->name ?? 'units';
 
             if ($qty < $minOrderQty) {
                 return response()->json([
@@ -91,12 +91,19 @@ class CartController extends Controller
             }
         }
 
-        // Cart storage: Session + Database
+        // Cart storage: Session + Database (keyed by variantId:mode to keep retail & wholesale separate)
         $cart = session()->get('cart', []);
         $variantId = (int) $variant->id;
+        $cartKey = "{$variantId}:{$mode}";
 
-        $existingQty = isset($cart[$variantId]) ? (float) $cart[$variantId]['qty'] : 0;
-        $newQty      = $existingQty + $qty;
+        // Backward-compatibility if legacy key exists without :mode
+        if (!isset($cart[$cartKey]) && isset($cart[$variantId]) && (($cart[$variantId]['mode'] ?? 'retail') === $mode)) {
+            $cart[$cartKey] = $cart[$variantId];
+            unset($cart[$variantId]);
+        }
+
+        $existingQty = isset($cart[$cartKey]) ? (float) $cart[$cartKey]['qty'] : 0;
+        $newQty = $existingQty + $qty;
 
         // Stock check against total requested quantity
         if ($product->track_stock) {
@@ -109,11 +116,11 @@ class CartController extends Controller
             }
         }
 
-        $cart[$variantId] = [
+        $cart[$cartKey] = [
             'product_id' => $product->id,
             'variant_id' => $variantId,
-            'qty'        => $newQty,
-            'mode'       => $mode,
+            'qty' => $newQty,
+            'mode' => $mode,
         ];
 
         session()->put('cart', $cart);
@@ -121,14 +128,14 @@ class CartController extends Controller
         // Sync with database if logged in
         if (Auth::check()) {
             CartItem::updateOrCreate(
-                ['user_id' => Auth::id(), 'variant_id' => $variantId],
+                ['user_id' => Auth::id(), 'variant_id' => $variantId, 'mode' => $mode],
                 ['product_id' => $product->id, 'qty' => $newQty]
             );
         }
 
         return response()->json([
-            'success'    => true,
-            'message'    => 'Added to cart successfully!',
+            'success' => true,
+            'message' => 'Added to cart successfully!',
             'cart_count' => count($cart),
         ]);
     }
@@ -140,14 +147,16 @@ class CartController extends Controller
     {
         $request->validate([
             'variant_id' => 'required|integer',
-            'qty'        => 'required|numeric|min:0.001',
+            'qty' => 'required|numeric|min:0.001',
+            'mode' => 'nullable|string|in:retail,wholesale',
         ]);
 
         $variantId = (int) $request->variant_id;
-        $qty       = (float) $request->qty;
+        $qty = (float) $request->qty;
 
         $cart = session()->get('cart', []);
-        if (!isset($cart[$variantId])) {
+        $cartKey = $this->resolveCartKey($cart, $variantId, $request->input('mode'));
+        if ($cartKey === null) {
             return response()->json([
                 'success' => false,
                 'message' => 'Item not found in cart.',
@@ -156,12 +165,12 @@ class CartController extends Controller
 
         $variant = ProductVariant::with(['product.unit', 'product.priceTiers'])->findOrFail($variantId);
         $product = $variant->product;
-        $mode    = $cart[$variantId]['mode'] ?? 'retail';
+        $mode = $cart[$cartKey]['mode'] ?? 'retail';
 
         // Validate MOQ for wholesale
         if ($mode === 'wholesale') {
             $minOrderQty = max(1, (float) ($product->min_order_qty ?? 1));
-            $unitName    = $product->unit?->name ?? 'units';
+            $unitName = $product->unit?->name ?? 'units';
 
             if ($qty < $minOrderQty) {
                 return response()->json([
@@ -187,33 +196,36 @@ class CartController extends Controller
         }
 
         // Update in session
-        $cart[$variantId]['qty'] = $qty;
+        $cart[$cartKey]['qty'] = $qty;
         session()->put('cart', $cart);
 
         // Update in DB if logged in
         if (Auth::check()) {
             CartItem::where('user_id', Auth::id())
                 ->where('variant_id', $variantId)
+                ->where('mode', $mode)
                 ->update(['qty' => $qty]);
         }
 
         // Recalculate cart totals
         $processed = $this->buildCartData($cart);
-        $itemData  = collect($processed['items'])->firstWhere('variant_id', $variantId);
+        $itemData = collect($processed['items'])->first(
+            fn ($it) => $it['variant_id'] === $variantId && $it['mode'] === $mode
+        ) ?? collect($processed['items'])->firstWhere('variant_id', $variantId);
 
         return response()->json([
-            'success'              => true,
-            'unit_price'           => $itemData['unit_price'] ?? 0,
+            'success' => true,
+            'unit_price' => $itemData['unit_price'] ?? 0,
             'unit_price_formatted' => '₹' . number_format($itemData['unit_price'] ?? 0, 2),
-            'line_total'           => $itemData['line_total'] ?? 0,
+            'line_total' => $itemData['line_total'] ?? 0,
             'line_total_formatted' => '₹' . number_format($itemData['line_total'] ?? 0, 2),
-            'subtotal'             => $processed['subtotal'],
-            'subtotal_formatted'   => '₹' . number_format($processed['subtotal'], 2),
-            'discount'             => $processed['discount'],
-            'discount_formatted'   => '- ₹' . number_format($processed['discount'], 2),
-            'total'                => $processed['total'],
-            'total_formatted'      => '₹' . number_format($processed['total'], 2),
-            'cart_count'           => $processed['count'],
+            'subtotal' => $processed['subtotal'],
+            'subtotal_formatted' => '₹' . number_format($processed['subtotal'], 2),
+            'discount' => $processed['discount'],
+            'discount_formatted' => '- ₹' . number_format($processed['discount'], 2),
+            'total' => $processed['total'],
+            'total_formatted' => '₹' . number_format($processed['total'], 2),
+            'cart_count' => $processed['count'],
         ]);
     }
 
@@ -224,35 +236,40 @@ class CartController extends Controller
     {
         $request->validate([
             'variant_id' => 'required|integer',
+            'mode' => 'nullable|string|in:retail,wholesale',
         ]);
 
         $variantId = (int) $request->variant_id;
         $cart = session()->get('cart', []);
+        $cartKey = $this->resolveCartKey($cart, $variantId, $request->input('mode'));
+        $mode = $cartKey !== null ? ($cart[$cartKey]['mode'] ?? 'retail') : ($request->input('mode') ?: null);
 
-        if (isset($cart[$variantId])) {
-            unset($cart[$variantId]);
+        if ($cartKey !== null && isset($cart[$cartKey])) {
+            unset($cart[$cartKey]);
             session()->put('cart', $cart);
         }
 
         if (Auth::check()) {
-            CartItem::where('user_id', Auth::id())
-                ->where('variant_id', $variantId)
-                ->delete();
+            $q = CartItem::where('user_id', Auth::id())->where('variant_id', $variantId);
+            if ($mode) {
+                $q->where('mode', $mode);
+            }
+            $q->delete();
         }
 
         $processed = $this->buildCartData($cart);
 
         return response()->json([
-            'success'            => true,
-            'message'            => 'Item removed from cart.',
-            'subtotal'           => $processed['subtotal'],
+            'success' => true,
+            'message' => 'Item removed from cart.',
+            'subtotal' => $processed['subtotal'],
             'subtotal_formatted' => '₹' . number_format($processed['subtotal'], 2),
-            'discount'           => $processed['discount'],
+            'discount' => $processed['discount'],
             'discount_formatted' => '- ₹' . number_format($processed['discount'], 2),
-            'total'              => $processed['total'],
-            'total_formatted'    => '₹' . number_format($processed['total'], 2),
-            'cart_count'         => $processed['count'],
-            'is_empty'           => count($processed['items']) === 0,
+            'total' => $processed['total'],
+            'total_formatted' => '₹' . number_format($processed['total'], 2),
+            'cart_count' => $processed['count'],
+            'is_empty' => count($processed['items']) === 0,
         ]);
     }
 
@@ -275,8 +292,8 @@ class CartController extends Controller
         $request->validate([
             'product_id' => 'required|integer|exists:products,id',
             'variant_id' => 'nullable|integer|exists:product_variants,id',
-            'qty'        => 'required|numeric|min:0.001',
-            'mode'       => 'nullable|string|in:retail,wholesale',
+            'qty' => 'required|numeric|min:0.001',
+            'mode' => 'nullable|string|in:retail,wholesale',
         ]);
 
         $product = Product::with(['variants', 'priceTiers', 'unit'])
@@ -298,13 +315,13 @@ class CartController extends Controller
             ], 422);
         }
 
-        $qty  = (float) $request->qty;
+        $qty = (float) $request->qty;
         $mode = $request->input('mode') ?: ($product->sale_type === 'wholesale' ? 'wholesale' : 'retail');
 
         // Wholesale MOQ & Max order validation
         if ($mode === 'wholesale') {
             $minOrderQty = max(1, (float) ($product->min_order_qty ?? 1));
-            $unitName    = $product->unit?->name ?? 'units';
+            $unitName = $product->unit?->name ?? 'units';
 
             if ($qty < $minOrderQty) {
                 return response()->json([
@@ -340,14 +357,30 @@ class CartController extends Controller
         session()->put('buy_now_item', [
             'product_id' => $product->id,
             'variant_id' => (int) $variant->id,
-            'qty'        => $qty,
-            'mode'       => $mode,
+            'qty' => $qty,
+            'mode' => $mode,
         ]);
 
         return response()->json([
-            'success'  => true,
+            'success' => true,
             'redirect' => route('checkout.index', ['type' => 'buy_now']),
         ]);
+    }
+
+    private function resolveCartKey(array $cart, int $variantId, ?string $mode = null): int|string|null
+    {
+        if ($mode) {
+            $k = "{$variantId}:{$mode}";
+            if (isset($cart[$k])) {
+                return $k;
+            }
+        }
+        foreach (["{$variantId}:retail", "{$variantId}:wholesale", $variantId] as $candidate) {
+            if (isset($cart[$candidate])) {
+                return $candidate;
+            }
+        }
+        return null;
     }
 
     /**
@@ -360,12 +393,14 @@ class CartController extends Controller
         if (Auth::check()) {
             $dbItems = CartItem::where('user_id', Auth::id())->get();
             foreach ($dbItems as $dbItem) {
-                if (!isset($cart[$dbItem->variant_id])) {
-                    $cart[$dbItem->variant_id] = [
+                $mode = $dbItem->mode ?? 'retail';
+                $key = "{$dbItem->variant_id}:{$mode}";
+                if (!isset($cart[$key])) {
+                    $cart[$key] = [
                         'product_id' => $dbItem->product_id,
                         'variant_id' => $dbItem->variant_id,
-                        'qty'        => (float) $dbItem->qty,
-                        'mode'       => 'retail',
+                        'qty' => (float) $dbItem->qty,
+                        'mode' => $mode,
                     ];
                 }
             }
@@ -380,14 +415,14 @@ class CartController extends Controller
      */
     public function buildCartData(array $rawCart): array
     {
-        $items    = [];
+        $items = [];
         $subtotal = 0.0;
         $discount = 0.0;
 
         foreach ($rawCart as $entry) {
             $variantId = (int) ($entry['variant_id'] ?? 0);
-            $qty       = (float) ($entry['qty'] ?? 1);
-            $mode      = $entry['mode'] ?? 'retail';
+            $qty = (float) ($entry['qty'] ?? 1);
+            $mode = $entry['mode'] ?? 'retail';
 
             $variant = ProductVariant::with([
                 'product.brand',
@@ -412,7 +447,7 @@ class CartController extends Controller
             $specParts = [];
             foreach ($variant->attributeValues as $av) {
                 $attrName = $av->attribute?->name ?? 'Option';
-                $optVal   = $av->option?->value ?? '';
+                $optVal = $av->option?->value ?? '';
                 if ($optVal) {
                     $specParts[] = "{$attrName}: {$optVal}";
                 }
@@ -420,31 +455,31 @@ class CartController extends Controller
             $variantSpecs = implode(' | ', $specParts);
 
             // Resolve product image
-            $imgPath  = $variant->images->first()?->path ?? $product->images->first()?->path;
+            $imgPath = $variant->images->first()?->path ?? $product->images->first()?->path;
             $imageUrl = $this->resolveImageUrl($imgPath);
 
             $minQty = ($mode === 'wholesale') ? max(1, (int) ($product->min_order_qty ?? 1)) : 1;
             $maxQty = $product->max_order_qty ? (int) $product->max_order_qty : (int) $variant->available_stock;
 
             $items[] = [
-                'product_id'    => $product->id,
-                'variant_id'    => $variant->id,
-                'title'         => $product->title ?? $product->name,
-                'slug'          => $product->slug,
-                'sku'           => $variant->sku,
-                'brand'         => $product->brand?->name,
-                'unit_name'     => $product->unit?->name ?? 'units',
+                'product_id' => $product->id,
+                'variant_id' => $variant->id,
+                'title' => $product->title ?? $product->name,
+                'slug' => $product->slug,
+                'sku' => $variant->sku,
+                'brand' => $product->brand?->name,
+                'unit_name' => $product->unit?->name ?? 'units',
                 'variant_specs' => $variantSpecs,
-                'image_url'     => $imageUrl,
-                'mode'          => $mode,
-                'qty'           => $qty,
-                'min_qty'       => $minQty,
-                'max_qty'       => $maxQty,
-                'unit_price'    => $pricing['unit_price'],
-                'mrp'           => $pricing['mrp'],
-                'line_total'    => $pricing['line_total'],
-                'discount'      => $pricing['discount'],
-                'url'           => ($mode === 'wholesale')
+                'image_url' => $imageUrl,
+                'mode' => $mode,
+                'qty' => $qty,
+                'min_qty' => $minQty,
+                'max_qty' => $maxQty,
+                'unit_price' => $pricing['unit_price'],
+                'mrp' => $pricing['mrp'],
+                'line_total' => $pricing['line_total'],
+                'discount' => $pricing['discount'],
+                'url' => ($mode === 'wholesale')
                     ? route('trading.products.show', $product->slug)
                     : route('products.show', $product->slug),
             ];
@@ -456,11 +491,11 @@ class CartController extends Controller
         $total = max(0, $subtotal);
 
         return [
-            'items'    => $items,
+            'items' => $items,
             'subtotal' => round($subtotal, 2),
             'discount' => round($discount, 2),
-            'total'    => round($total, 2),
-            'count'    => count($items),
+            'total' => round($total, 2),
+            'count' => count($items),
         ];
     }
 
@@ -469,8 +504,8 @@ class CartController extends Controller
      */
     public function calculateItemPrice(Product $product, ProductVariant $variant, float $qty, string $mode): array
     {
-        $unitPrice   = (float) ($variant->price ?: ($product->base_price ?: 0));
-        $mrp         = (float) ($variant->mrp ?: 0);
+        $unitPrice = (float) ($variant->price ?: ($product->base_price ?: 0));
+        $mrp = (float) ($variant->mrp ?: 0);
         $tierApplied = false;
 
         if ($mode === 'wholesale') {
@@ -489,19 +524,19 @@ class CartController extends Controller
                 ->first();
 
             if ($tier) {
-                $unitPrice   = (float) $tier->price;
+                $unitPrice = (float) $tier->price;
                 $tierApplied = true;
             }
         }
 
         $lineTotal = round($unitPrice * $qty, 2);
-        $discount  = ($mrp > $unitPrice) ? round(($mrp - $unitPrice) * $qty, 2) : 0;
+        $discount = ($mrp > $unitPrice) ? round(($mrp - $unitPrice) * $qty, 2) : 0;
 
         return [
-            'unit_price'   => $unitPrice,
-            'line_total'   => $lineTotal,
-            'mrp'          => $mrp,
-            'discount'     => $discount,
+            'unit_price' => $unitPrice,
+            'line_total' => $lineTotal,
+            'mrp' => $mrp,
+            'discount' => $discount,
             'tier_applied' => $tierApplied,
         ];
     }

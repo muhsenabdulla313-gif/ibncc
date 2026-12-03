@@ -17,22 +17,26 @@ new #[Layout('layouts.guest')] class extends Component
             'email' => ['required', 'string', 'email'],
         ]);
 
-        // We will send the password reset link to this user. Once we have attempted
-        // to send the link, we will examine the response then see the message we
-        // need to show to the user. Finally, we'll send out a proper response.
-        $status = Password::sendResetLink(
-            $this->only('email')
-        );
+        $email = strtolower(trim($this->email));
+        $user = \App\Models\User::with('role')
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->whereHas('role', fn ($q) => $q->where('name', 'member'))
+            ->first();
 
-        if ($status != Password::RESET_LINK_SENT) {
-            $this->addError('email', __($status));
-
-            return;
+        if ($user) {
+            try {
+                $token = Password::broker()->createToken($user);
+                $user->sendPasswordResetNotification($token);
+            } catch (\Throwable $e) {
+                report($e);
+                $this->addError('email', 'Unable to send the password reset email right now. Please try again later.');
+                return;
+            }
         }
 
         $this->reset('email');
 
-        session()->flash('status', __($status));
+        session()->flash('status', \App\Http\Controllers\Auth\PasswordResetController::GENERIC_SENT_MESSAGE);
     }
 }; ?>
 

@@ -110,6 +110,11 @@ class Product extends Model
     {
         return $this->belongsTo(Brand::class);
     }
+
+    public static function isBrandValidForCategory(?int $brandId, ?int $categoryId): bool
+    {
+        return Brand::isValidForCategory($brandId, $categoryId);
+    }
     public function unit()
     {
         return $this->belongsTo(Unit::class);
@@ -168,9 +173,34 @@ class Product extends Model
     {
         return $this->belongsToMany(Tag::class, 'product_tag');
     }
+
     public function reviews()
     {
         return $this->hasMany(ProductReview::class);
+    }
+
+    public function approvedReviews()
+    {
+        return $this->hasMany(ProductReview::class)->where('status', 'approved');
+    }
+
+    /**
+     * Find the latest delivered order item for this product belonging to the given user.
+     */
+    public function eligibleDeliveredOrderItemFor(?int $userId): ?OrderItem
+    {
+        if (!$userId) {
+            return null;
+        }
+
+        return OrderItem::where('product_id', $this->id)
+            ->where('status', 'delivered')
+            ->whereHas('order', function ($q) use ($userId) {
+                $q->where('buyer_id', $userId)
+                    ->where('status', '!=', 'cancelled');
+            })
+            ->latest('id')
+            ->first();
     }
 
     // stock_movements has variant_id (not product_id) -> go through variants

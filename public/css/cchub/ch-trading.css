@@ -432,11 +432,14 @@
 
 .market-card-img {
   position: absolute;
-  right: -6%;
-  bottom: 8%;
-  width: 54%;
-  height: 62%;
-  object-fit: cover;
+  right: 14px;
+  bottom: 14px;
+  width: 46%;
+  height: 58%;
+  object-fit: contain;
+  object-position: center;
+  background: #ffffff;
+  padding: 8px;
   border-radius: 16px;
   box-shadow: var(--shadow-md);
   pointer-events: none;
@@ -816,19 +819,33 @@
 }
 
 .bestseller-media {
-  background: #eef5fb;
+  background: #ffffff;
+  border: 1px solid rgba(11, 42, 74, 0.06);
   border-radius: 12px;
   aspect-ratio: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
   overflow: hidden;
   margin-bottom: 12px;
+}
+
+.bestseller-media a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
 }
 
 .bestseller-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 .bestseller-card h3 {
@@ -945,7 +962,10 @@
 }
 
 .similar-photo {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
   border-radius: 16px;
   overflow: hidden;
   background: var(--white);
@@ -963,7 +983,10 @@
 .similar-photo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 @media (max-width: 1100px) {

@@ -50,9 +50,5 @@ class Attribute extends Model
     {
         return $this->hasMany(ProductAttributeValue::class);
     }
-    public function attribute()
-{
-    return $this->belongsTo(Attribute::class, 'attribute_id');
-}
 }
 

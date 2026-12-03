@@ -14,25 +14,19 @@ class TradingController extends Controller
         $banners = Banner::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get();
 
         // All root categories with two levels of children (for the mega-menu navbar)
-        $categories = Category::whereNull('parent_id')
-            ->where('is_active', true)
-            ->with(['children' => function ($query) {
-                $query->where('is_active', true)
-                    ->with(['children' => fn($q) => $q->where('is_active', true)->orderBy('sort_order')])
-                    ->orderBy('sort_order');
-            }])
-            ->orderBy('sort_order')
-            ->get();
+        $categories = Category::navbarTree();
 
         // Trading-flagged root categories with children (for the navbar trading section)
         $tradingNavCategories = Category::trading()
             ->whereNull('parent_id')
             ->where('is_active', true)
-            ->with(['children' => function ($query) {
-                $query->where('is_active', true)
-                    ->with(['children' => fn($q) => $q->where('is_active', true)->orderBy('sort_order')])
-                    ->orderBy('sort_order');
-            }])
+            ->with([
+                'children' => function ($query) {
+                    $query->where('is_active', true)
+                        ->with(['children' => fn($q) => $q->where('is_active', true)->orderBy('sort_order')])
+                        ->orderBy('sort_order');
+                }
+            ])
             ->orderBy('sort_order')
             ->get();
 

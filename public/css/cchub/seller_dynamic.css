@@ -17,9 +17,10 @@
 .seller-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:600;background:#eee;color:#555;white-space:nowrap}
 .seller-pill.is-active,.seller-pill.is-delivered,.seller-pill.is-confirmed{background:#e3f5e8;color:#1d7a3a}
 .seller-pill.is-pending,.seller-pill.is-placed,.seller-pill.is-contacted{background:#fff3d6;color:#9a6a00}
-.seller-pill.is-rejected,.seller-pill.is-cancelled{background:#fde4e4;color:#b32525}
+.seller-pill.is-rejected,.seller-pill.is-cancelled,.seller-pill.is-returned{background:#fde4e4;color:#b32525}
 .seller-pill.is-inactive,.seller-pill.is-draft{background:#ececec;color:#666}
-.seller-pill.is-shipped{background:#e0ecff;color:#1d4fa8}
+.seller-pill.is-shipped,.seller-pill.is-out_for_delivery{background:#e0ecff;color:#1d4fa8}
+.seller-pill.is-processing,.seller-pill.is-packed{background:#ede9fe;color:#5b21b6}
 
 /* my products table */
 .seller-prod-thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:#f1ede6;color:#b3aca0}

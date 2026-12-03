@@ -11,8 +11,14 @@ use Illuminate\Support\Str;
 /** Stores product images in public/uploads/products (cPanel friendly, no storage:link). Plain GD, no extra package. */
 class ProductImageService
 {
-    public function store(Product $product, UploadedFile $file, int $sort): ProductImage
-    {
+    public function store(
+        Product $product,
+        UploadedFile $file,
+        int $sort,
+        ?int $attributeOptionId = null,
+        ?int $variantId = null,
+        bool $isPrimary = false
+    ): ProductImage {
         $dir = public_path('uploads/products');
         File::ensureDirectoryExists($dir);
 
@@ -21,18 +27,50 @@ class ProductImageService
         $name = $base . '.' . $ext;
 
         return $product->images()->create([
-            'path'       => 'uploads/products/' . $name,
-            'alt'        => $product->title,
-            'sort_order' => $sort,
-            'is_primary' => false,
+            'variant_id'          => $variantId,
+            'attribute_option_id' => $attributeOptionId,
+            'path'                => 'uploads/products/' . $name,
+            'alt'                 => $product->title,
+            'sort_order'          => $sort,
+            'is_primary'          => $isPrimary,
         ]);
     }
 
     public function delete(ProductImage $image): void
     {
-        if (str_starts_with($image->path, 'uploads/products/')) {
-            File::delete(public_path($image->path));
-        }
+        $path = $image->path;
         $image->delete();
+
+        if ($path && str_starts_with($path, 'uploads/products/')) {
+            $stillReferenced = ProductImage::where('path', $path)->exists();
+            if (!$stillReferenced) {
+                File::delete(public_path($path));
+            }
+        }
+    }
+
+    /**
+     * Ensure at least one image in the given scope (general, color option, or variant) is marked primary.
+     */
+    public function ensurePrimary(Product $product, ?int $attributeOptionId = null, ?int $variantId = null): void
+    {
+        $query = ProductImage::where('product_id', $product->id);
+
+        if (!is_null($attributeOptionId)) {
+            $query->where('attribute_option_id', $attributeOptionId);
+        } elseif (!is_null($variantId)) {
+            $query->where('variant_id', $variantId);
+        } else {
+            $query->whereNull('attribute_option_id')->whereNull('variant_id');
+        }
+
+        $images = $query->orderBy('sort_order')->orderBy('id')->get();
+        if ($images->isEmpty()) {
+            return;
+        }
+
+        if (!$images->contains('is_primary', true)) {
+            $images->first()->update(['is_primary' => true]);
+        }
     }
 }

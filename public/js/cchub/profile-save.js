@@ -56,9 +56,11 @@
     if (!form.matches || !form.matches('.detail-edit-form')) { return; }
     stop(e);
 
-    var details = form.closest('details');
+   var details = form.closest('details');
     var section = form.dataset.section || (details && details.dataset.section);
-    var values = Array.prototype.map.call(form.querySelectorAll('.detail-input-wrap input'), function (i) { return i.value.trim(); });
+    var values = Array.prototype.map.call(
+      form.querySelectorAll('.detail-input-wrap input, .detail-input-wrap select, .phone-input-wrap input, .phone-input-wrap select'),
+      function (i) { return i.value.trim(); });
     var btn = form.querySelector('[type=submit]');
 
     if (btn) { btn.disabled = true; }
@@ -284,11 +286,17 @@
     var row = (edit || del).closest('[data-social-row]');
     if (edit) { openSocialForm(row); return; }
 
-    if (del && row && row.dataset.id && confirm('Delete this link?')) {
+    if (del && row && row.dataset.id) {
+      var okLink = window.IBNCCNotify
+        ? await window.IBNCCNotify.confirm({ title: 'Delete Link?', text: 'Remove this social link from your profile?', confirmText: 'Delete', danger: true })
+        : confirm('Delete this link?');
+      if (!okLink) { return; }
       try {
         await send({ action: 'social.delete', id: row.dataset.id });
         window.location.reload();
-      } catch (err) { alert(err.message); }
+      } catch (err) {
+        window.IBNCCNotify ? window.IBNCCNotify.toast('error', err.message) : alert(err.message);
+      }
     }
   }, true);
 
@@ -306,11 +314,30 @@
       form.reset();
       var dlg = document.getElementById('changePasswordDialog');
       if (dlg && dlg.close) { dlg.close(); }
-      alert('Password updated successfully.');
+      window.IBNCCNotify ? window.IBNCCNotify.toast('success', 'Password updated successfully.') : alert('Password updated successfully.');
     } catch (err) {
       showError(form, err.message);
     } finally {
       if (btn) { btn.disabled = false; }
     }
   }, true);
+  /* ------------------------------------------------ 9. gallery: delete image */
+document.addEventListener('click', async function (e) {
+  var btn = e.target.closest('.gallery-delete-btn');
+  if (!btn) { return; }
+  stop(e);                       // don't open the lightbox
+  var okImg = window.IBNCCNotify
+    ? await window.IBNCCNotify.confirm({ title: 'Delete Image?', text: 'Delete this image from your gallery?', confirmText: 'Delete', danger: true })
+    : confirm('Delete this image?');
+  if (!okImg) { return; }
+
+  btn.disabled = true;
+  try {
+    await send({ action: 'gallery.delete', id: btn.dataset.id });
+    window.location.reload();
+  } catch (err) {
+    window.IBNCCNotify ? window.IBNCCNotify.toast('error', err.message) : alert(err.message);
+    btn.disabled = false;
+  }
+}, true);
 })();

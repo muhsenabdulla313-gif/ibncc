@@ -21,12 +21,20 @@ use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\ProductListingController;
 use App\Http\Controllers\Admin\CatalogController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\ApprovalStaffController;
+use App\Http\Controllers\Admin\MemberVerificationController;
+use App\Http\Controllers\Staff\ApprovalDashboardController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\Seller\SellerCatalogController;
 use App\Http\Controllers\Seller\SellerController;
 use App\Http\Controllers\Seller\SellerOrderController;
 use App\Http\Controllers\Seller\SellerProductController;
+use App\Http\Controllers\Seller\SellerBrandRequestController;
+use App\Http\Controllers\Admin\BrandController as AdminBrandController;
+use App\Http\Controllers\Admin\BrandRequestController as AdminBrandRequestController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\WishlistController;
@@ -43,13 +51,10 @@ Route::get('/my_account', function () {
 
 Route::get('/trading', [TradingController::class, 'index'])->name('trading');
 
-
-Route::get('/admin', function () {
-    return view('admin.dashboard');
-})->name('admin.dashboard');
-Route::get('/network', [NetworkingController::class, 'index'])->name('network');
-Route::get('/members/{user:uuid}', [MemberController::class, 'show'])->name('members.show');
-Route::get('/networking', [NetworkingController::class, 'index'])->name('networking.index');
+Route::get('/network', [NetworkingController::class, 'index'])->middleware('approved')->name('network');
+Route::get('/members/{user:uuid}', [MemberController::class, 'show'])->middleware('approved')->name('members.show');
+Route::get('/networking', [NetworkingController::class, 'index'])->middleware('approved')->name('networking.index');
+Route::get('/register/pending', fn () => view('auth.registration-pending'))->name('register.pending');
 
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
 
@@ -97,6 +102,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/logout', [AdminLoginController::class, 'logout'])->name('logout');
 
         /* ---------------- Trading & Commerce ---------------- */
+        Route::get('products/category-attributes/{category}', [AdminProductController::class, 'categoryAttributes'])
+            ->whereNumber('category')
+            ->name('products.category-attributes');
+        Route::post('products/quick-color', [AdminProductController::class, 'quickColor'])
+            ->name('products.quick-color');
+        Route::post('products/quick-option', [AdminProductController::class, 'quickOption'])
+            ->name('products.quick-option');
         Route::resource('products', AdminProductController::class);
         Route::post('products/{product}/toggle-featured', [AdminProductController::class, 'toggleFeatured'])->name('products.toggle-featured');
         Route::post('products/{product}/toggle-assured', [AdminProductController::class, 'toggleAssured'])->name('products.toggle-assured');
@@ -137,21 +149,73 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::prefix('catalog')->name('catalog.')->group(function () {
             Route::get('/', [CatalogController::class, 'index'])->name('index');
-    Route::get('lookups', [CatalogController::class, 'lookups'])->name('lookups');
+            Route::get('lookups', [CatalogController::class, 'lookups'])->name('lookups');
 
-    $e = 'categories|attribute-groups|attributes|units|brands';
-    Route::get('{entity}', [CatalogController::class, 'list'])->where('entity', $e)->name('list');
-    Route::post('{entity}', [CatalogController::class, 'store'])->where('entity', $e)->name('store');
-    Route::get('{entity}/{id}', [CatalogController::class, 'show'])->where('entity', $e)->whereNumber('id')->name('show');
-    Route::put('{entity}/{id}', [CatalogController::class, 'update'])->where('entity', $e)->whereNumber('id')->name('update');   // POST + _method=PUT (multipart)
+            $e = 'categories|attribute-groups|attributes|units|brands';
+            Route::get('{entity}', [CatalogController::class, 'list'])->where('entity', $e)->name('list');
+            Route::post('{entity}', [CatalogController::class, 'store'])->where('entity', $e)->name('store');
+            Route::get('{entity}/{id}', [CatalogController::class, 'show'])->where('entity', $e)->whereNumber('id')->name('show');
+            Route::put('{entity}/{id}', [CatalogController::class, 'update'])->where('entity', $e)->whereNumber('id')->name('update');   // POST + _method=PUT (multipart)
+            Route::delete('{entity}/{id}', [CatalogController::class, 'destroy'])->where('entity', $e)->whereNumber('id')->name('destroy');
         });
 
+        // Product Reviews Moderation
+        Route::get('reviews', [AdminReviewController::class, 'index'])->name('reviews.index');
+        Route::patch('reviews/{review}/status', [AdminReviewController::class, 'updateStatus'])->name('reviews.status');
+        Route::delete('reviews/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
 
+        // Brand Management
+        Route::get('brands/by-category/{category}', [AdminBrandController::class, 'byCategory'])->name('brands.by-category');
+        Route::get('brands', [AdminBrandController::class, 'index'])->name('brands.index');
+        Route::post('brands', [AdminBrandController::class, 'store'])->name('brands.store');
+        Route::put('brands/{brand}', [AdminBrandController::class, 'update'])->name('brands.update');
+        Route::patch('brands/{brand}/toggle', [AdminBrandController::class, 'toggleStatus'])->name('brands.toggle');
+        Route::delete('brands/{brand}', [AdminBrandController::class, 'destroy'])->name('brands.destroy');
+
+        // Brand Requests (Admin review)
+        Route::get('brand-requests', [AdminBrandRequestController::class, 'index'])->name('brand-requests.index');
+        Route::post('brand-requests/{brandRequest}/approve', [AdminBrandRequestController::class, 'approve'])->name('brand-requests.approve');
+        Route::post('brand-requests/{brandRequest}/reject', [AdminBrandRequestController::class, 'reject'])->name('brand-requests.reject');
+
+        // Member Verification Management (Super Admin)
+        Route::prefix('verification')->name('verification.')->group(function () {
+            Route::get('/', [MemberVerificationController::class, 'dashboard'])->name('dashboard');
+            Route::get('applications', [MemberVerificationController::class, 'index'])->name('applications');
+            Route::get('applications/{applicant}', [MemberVerificationController::class, 'show'])->name('applications.show');
+            Route::post('applications/{applicant}/approve', [MemberVerificationController::class, 'approve'])->name('applications.approve');
+            Route::post('applications/{applicant}/reject', [MemberVerificationController::class, 'reject'])->name('applications.reject');
+            Route::post('applications/{applicant}/reopen', [MemberVerificationController::class, 'reopen'])->name('applications.reopen');
+
+            // Approval Staff & Parish Assignments
+            Route::get('staff', [ApprovalStaffController::class, 'index'])->name('staff.index');
+            Route::get('staff/create', [ApprovalStaffController::class, 'create'])->name('staff.create');
+            Route::post('staff', [ApprovalStaffController::class, 'store'])->name('staff.store');
+            Route::get('staff/{staff}/edit', [ApprovalStaffController::class, 'edit'])->name('staff.edit');
+            Route::put('staff/{staff}', [ApprovalStaffController::class, 'update'])->name('staff.update');
+            Route::patch('staff/{staff}/toggle', [ApprovalStaffController::class, 'toggleActive'])->name('staff.toggle');
+
+            Route::get('parishes', [ApprovalStaffController::class, 'parishes'])->name('parishes.index');
+            Route::post('parishes/{parish}/assign-staff', [ApprovalStaffController::class, 'assignParishStaff'])->name('parishes.assign');
+        });
 
 
     });
 });
-Route::middleware(['auth', 'role:member,admin'])->group(function () {
+
+/* ---------------- Approval Staff Portal ---------------- */
+Route::middleware(['auth', 'approved', 'role:approver'])->prefix('staff')->name('staff.')->group(function () {
+    Route::get('/', fn () => redirect()->route('staff.dashboard'));
+    Route::get('dashboard', [ApprovalDashboardController::class, 'dashboard'])->name('dashboard');
+    Route::get('applications', [ApprovalDashboardController::class, 'applications'])->name('applications');
+    Route::get('applications/{applicant}', [ApprovalDashboardController::class, 'show'])->name('applications.show');
+    Route::post('applications/{applicant}/approve', [ApprovalDashboardController::class, 'approve'])->name('applications.approve');
+    Route::post('applications/{applicant}/reject', [ApprovalDashboardController::class, 'reject'])->name('applications.reject');
+    Route::get('parishes', [ApprovalDashboardController::class, 'parishes'])->name('parishes');
+    Route::get('profile', [ApprovalDashboardController::class, 'profile'])->name('profile');
+    Route::post('profile/password', [ApprovalDashboardController::class, 'updateProfile'])->name('profile.password');
+    Route::post('logout', [ApprovalDashboardController::class, 'logout'])->name('logout');
+});
+Route::middleware(['auth', 'approved', 'role:member,admin'])->group(function () {
 
     Route::prefix('seller')->name('seller.')->group(function () {
 
@@ -161,9 +225,14 @@ Route::middleware(['auth', 'role:member,admin'])->group(function () {
         Route::get('store', [SellerController::class, 'storeView'])->name('store');
         Route::match(['post', 'put'], 'store', [SellerController::class, 'updateStore'])->name('store.update');
 
-        // catalog helpers (category tree, attributes of a category)
+        // catalog helpers (category tree, attributes of a category, brands by category)
         Route::get('categories/children', [SellerCatalogController::class, 'children'])->name('categories.children');
         Route::get('categories/{category}/attributes', [SellerCatalogController::class, 'attributes'])->name('categories.attributes');
+        Route::get('categories/{category}/brands', [SellerCatalogController::class, 'brands'])->name('categories.brands');
+
+        // Brand Requests (Seller)
+        Route::get('brand-requests', [SellerBrandRequestController::class, 'index'])->name('brand-requests.index');
+        Route::post('brand-requests', [SellerBrandRequestController::class, 'store'])->name('brand-requests.store');
 
         // products
         Route::get('products', [SellerProductController::class, 'index'])->name('products.index');
@@ -223,7 +292,7 @@ Route::post('/trading/my_account/address', [MyAccountController::class, 'saveAdd
 Route::delete('/trading/my_account/address/{address}', [MyAccountController::class, 'deleteAddress'])->name('trading.myaccount.address.delete');
 
 /* ---------------- Profile (logged-in users only) ---------------- */
-Route::middleware('auth')->prefix('profile')->group(function () {
+Route::middleware(['auth', 'approved'])->prefix('profile')->group(function () {
     Route::get('/', [ProfileController::class, 'me'])->name('profile.me');
     Route::post('/update', [ProfileController::class, 'update'])->name('profile.update');
 
@@ -267,6 +336,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
     Route::post('/wishlist/clear', [WishlistController::class, 'clear'])->name('wishlist.clear');
     Route::post('/wishlist/merge', [WishlistController::class, 'merge'])->name('wishlist.merge');
+    Route::post('/products/{product}/reviews', [ProductReviewController::class, 'store'])->name('products.reviews.store');
+    Route::put('/products/{product}/reviews/{review}', [ProductReviewController::class, 'update'])->name('products.reviews.update');
 });
 Route::post('/wishlist/toggle', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
@@ -279,6 +350,12 @@ Route::post('/buy-now', [CartController::class, 'buyNow'])->name('cart.buyNow');
 /* ---------------- Checkout & Orders ---------------- */
 Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
 Route::post('/checkout', [CheckoutController::class, 'process'])->name('checkout.process');
+Route::post('/checkout/otp/send', [CheckoutController::class, 'sendGuestOtp'])
+    ->middleware('throttle:6,1')
+    ->name('checkout.otp.send');
+Route::post('/checkout/otp/verify', [CheckoutController::class, 'verifyGuestOtp'])
+    ->middleware('throttle:12,1')
+    ->name('checkout.otp.verify');
 Route::get('/order/success/{order_no}', [CheckoutController::class, 'success'])->name('order.success');
 
 

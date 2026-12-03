@@ -158,3 +158,85 @@ The following components and modules have been fully implemented, migrated, and 
 
 ### Testing
 - Blade compiles; visual verification pending.
+
+---
+
+## 9. Guest-to-User Cart Merging on Login / Registration (2026-11-30)
+- **Root Cause:** `RegisterController::login()` and `RegisterController::store()` called `Auth::login()` + `session()->regenerate()` without merging `session('cart')` into `cart_items`; `cart_items` also lacked a `mode` column (`retail` vs `wholesale`), and `RegisterController::logout()` left `session('cart')` intact.
+- **Implementation:**
+  - Migration `2026_11_30_000001_add_mode_to_cart_items_table.php` adds `mode` (`varchar(20)`, default `'retail'`) and updates unique index to `[user_id, variant_id, mode]`.
+  - Created `App\Services\CartMergeService` (`mergeSessionToUser(User $user)`) to transactionally merge guest session items into `cart_items`, combine quantities, keep variants and retail/wholesale separate, enforce wholesale MOQ, max order qty, and stock limits, skip inactive/unavailable products, and clear `session('cart')` only after commit.
+  - Wired `Login` and `Logout` event listeners for the `web` guard in `App\Providers\AppServiceProvider` (merging on login/registration and clearing `cart`/`buy_now_item` on logout).
+  - Updated `CartController` and `CartItem` to key session items by `{$variantId}:{$mode}` and persist `mode`.
+- **Tests:** `php artisan test tests/Unit/GuestCartMergeTest.php` â€” **3 passed (24 assertions)**.
+
+---
+
+## 10. Guest Email OTP Verification & Guest-to-Member Order Linking (2026-12-01)
+- **Migration:** 2026_11_30_000002_make_buyer_id_nullable_on_orders_table.php (Executed) — made orders.buyer_id nullable while preserving FK (estrictOnDelete) and added [buyer_id, buyer_email] index.
+- **Guest Email OTP (App\Services\GuestEmailOtpService):**
+  - Random 6-digit OTP, hashed with Hash::make(), 5-minute TTL, 30s resend cooldown, 5-attempt limit, bound to checkout session ID + normalized email.
+  - Endpoints: POST /checkout/otp/send (checkout.otp.send, 	hrottle:6,1) and POST /checkout/otp/verify (checkout.otp.verify, 	hrottle:12,1).
+- **Checkout Flow (CheckoutController & esources/views/cart/checkout.blade.php):**
+  - Logged-in customers bypass guest OTP modal and store uyer_id = Auth::id().
+  - Guest customers verify email via OTP modal before order placement; server enforces isEmailVerified() and double-click Cache::lock(), storing uyer_id = NULL and normalized uyer_email (no dummy user creation).
+- **Guest-to-Member Order Linking (App\Services\OrderLinkingService):**
+  - linkGuestOrdersToUser(User) transactionally links orders where uyer_id IS NULL and normalized uyer_email matches the user's verified email (email_verified_at !== null).
+  - Wired into RegisterController::store(), RegisterController::verifyOtp(), ProfileVerifyController, MyAccountController::update(), and AppServiceProvider Login listener.
+  - Linked guest orders appear automatically in My Orders (MyAccountController::show()).
+- **Tests:** 	ests/Unit/GuestCheckoutOtpAndOrderLinkingTest.php + 	ests/Unit/GuestCartMergeTest.php — **7 passed (61 assertions)**.
+
+---
+
+## 11. Admin Category Inline Attribute Creation & Searchable Dropdowns (2026-12-01)
+- **Inline + New Attribute in Category Form (esources/views/admin/catalog/index.blade.php & CatalogController::saveAttribute()):**
+  - Added [ + New Attribute ] button beside every Attribute dropdown in Category Add/Edit modal (#catModal).
+  - Clicking it opens #quickAttrModal (stacked Bootstrap 5 modal) without closing or losing unsaved category data.
+  - Supports Name, Input Type, Group, Unit, Slug, Filterable/Searchable/Comparable/Variant/Visible switches, Sort Order, and dynamic Attribute Options (select, multiselect, color).
+  - Added case-insensitive duplicate attribute 
+ame validation in CatalogController::saveAttribute().
+  - On save, reloads /admin/catalog/lookups, refreshes all .a-attr dropdowns in #attrRows preserving existing selections, and auto-selects the newly created attribute in the active row.
+- **Reusable Admin Searchable Dropdowns (esources/views/layouts/admin.blade.php):**
+  - Loaded existing public/asset/js/plugin/select2/select2.full.min.js globally with Bootstrap 5 / KaiAdmin styling and modal dropdownParent support.
+  - Added window.initAdminSearchableSelect() and window.refreshAdminSearchableSelect() helpers with duplicate-init guards and "No Results Found" messaging.
+  - Applied .js-searchable-select to:
+    - dmin/products/create.blade.php & edit.blade.php: category_id, rand_id (with efreshAdminSearchableSelect in partials/brand-category-script.blade.php), unit_id, user_id (Seller)
+    - dmin/products/index.blade.php: category_id
+    - dmin/brands/index.blade.php: category_id
+    - dmin/catalog/index.blade.php: parent_id, .a-attr (Attributes), ttribute_group_id, unit_id, ase_unit_id, #qa_group, #qa_unit
+- **Tests:** php artisan test tests/Unit/AdminCatalogAttributeAndSearchableSelectTest.php — **2 passed (22 assertions)**.
+
+---
+
+## 12. Admin Product Multi-Image & Colour-Grouped Variant Image Management (2026-12-02)
+- **Image Storage (pp/Services/ProductImageService.php):**
+  - Extended store() to accept ttributeOptionId, ariantId, and isPrimary, using ImageResizer::save() (plain PHP GD, 1400px max, public/uploads/products/).
+  - Updated delete() to only delete physical files when no other ProductImage row references the same path, and added ensurePrimary().
+- **Variant & Details Resolution (pp/Models/ProductVariant.php & esources/views/catalog/details.blade.php):**
+  - Updated getVariantImagesAttribute() and details.blade.php image sorting to prioritize is_primary desc before sort_order asc so designated primary images always display first.
+- **Admin Product Controller (pp/Http/Controllers/Admin/ProductController.php):**
+  - Upgraded create(), store(), edit(), and update() inside DB::transaction() (with uploaded file cleanup on rollback) to support:
+    - Multiple general gallery images (gallery_images[]), primary_image_id / primary_new_index, and individual deletion (emove_image_ids[]).
+    - Optional variant creation (
+ew_variants[]) with colour/size VariantAttributeValue bindings.
+    - Colour-grouped multi-image uploads (color_images[option_id][], color_primary[option_id], color_primary_new_index[option_id]) shared across all sizes of the same colour, plus per-variant multi-image uploads (ariant_multi_images[vId][]) for non-colour variants.
+- **Admin Product Blade UI (create.blade.php, edit.blade.php, partials/image-gallery-script.blade.php, partials/variant-color-galleries-script.blade.php):**
+  - Added drag-and-drop multi-file uploader with incremental batching (DataTransfer), live previews, individual removal, and primary-image radio selection on both Add Product and Edit Product.
+  - Edit Product displays existing general gallery images and colour-grouped variant galleries, preserving unchanged images when adding new ones.
+- **Tests:** 	ests/Unit/AdminProductMultiImageAndVariantGalleryTest.php — **1 passed (23 assertions)**.
+
+---
+
+## 13. Unified Admin Product Create & Edit — Pricing Modes, Quick Colour, Category Attributes & Variant Support (2026-12-02)
+- **Form Service (pp/Services/AdminProductFormService.php):**
+  - categoryAttributesPayload() reuses SellerProductService::attributesFor() to load category-inherited non-variant attributes & variant axes.
+  - createQuickColor() creates a new Colour AttributeOption inside the existing Colour Attribute with case-insensitive duplicate & HEX validation.
+  - alidateTiersNoOverlap() & syncWholesaleTiers() validate non-overlapping wholesale tiers and support both common (ariant_id = NULL) and per-variant (ariant_id = ->id) pricing modes.
+  - saveCategoryDetails() persists category-specific attributes into product_attribute_values.
+- **Routes & Controller (outes/web.php, Admin\ProductController.php):**
+  - Added GET /admin/products/category-attributes/{category} (dmin.products.category-attributes) and POST /admin/products/quick-color (dmin.products.quick-color).
+  - Updated create(), store(), edit(), and update() for pricing_mode (common vs ariant), duplicate colour/size combination prevention, emove_variant_ids[], per-variant wholesale tiers, and dynamic category attributes.
+- **Blade Views & Partials:**
+  - Created dmin/products/partials/category-attributes-section.blade.php and dmin/products/partials/quick-color-modal.blade.php.
+  - Updated dmin/products/partials/variant-color-galleries-script.blade.php, create.blade.php, and edit.blade.php with unified pricing mode toggle, conditional wholesale visibility, searchable colour dropdown + + Add New Colour, and per-variant tier drawers.
+- **Tests:** AdminProductUnifiedFormTest + AdminProductMultiImageAndVariantGalleryTest — **3 passed (49 assertions)**.

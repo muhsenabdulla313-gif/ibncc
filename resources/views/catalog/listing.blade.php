@@ -4,7 +4,12 @@
     use Illuminate\Support\Str;
 
     $isRetail  = $mode === 'retail';
-    $pageTitle = $selectedCategory?->name ?? ($isRetail ? 'Products' : 'Trading Products');
+    $searchQuery = trim($searchQuery ?? request('q', ''));
+    if ($searchQuery !== '') {
+        $pageTitle = 'Search Results for "' . e($searchQuery) . '"';
+    } else {
+        $pageTitle = $selectedCategory?->name ?? ($isRetail ? 'Products' : 'Trading Products');
+    }
     $noImage   = asset('assets/images/no-image.avif');
     $indexUrl  = $isRetail ? route('products.index') : route('trading.products.index');
 
@@ -33,18 +38,34 @@
     $total = method_exists($products, 'total') ? $products->total() : $items->count();
 
     // ---- precompute every card once --------------------------------------
-    $cards = $items->map(function ($product) use ($isRetail, $attrKey, $qty, $inr) {
+    $cards = $items->map(function ($product) use ($isRetail, $attrKey, $qty, $inr, $noImage) {
         $variants = $product->variants->where('is_active', true);
         $variant  = $variants->firstWhere('is_default', true) ?? $variants->first();
         $image    = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
 
-        $price = $variant?->price;
-        $mrp   = $variant?->mrp;
+        // Image resolution
+        $imgUrl = $noImage;
+        if ($image && $image->path) {
+            if (Str::startsWith($image->path, ['http://', 'https://', '//'])) {
+                $imgUrl = $image->path;
+            } elseif (file_exists(public_path($image->path))) {
+                $imgUrl = asset($image->path);
+            } elseif (file_exists(public_path('storage/' . $image->path))) {
+                $imgUrl = asset('storage/' . $image->path);
+            } else {
+                $imgUrl = asset($image->path);
+            }
+        } elseif ($variant && $variant->image_url) {
+            $imgUrl = $variant->image_url;
+        }
+
+        $price = $variant?->price ?: $product->min_price;
+        $mrp   = $variant?->mrp ?: $product->max_price;
         $tiers = $product->priceTiers->where('price_type', 'wholesale');
         $low   = $tiers->min('price') ?? $price;
         $high  = $tiers->max('price') ?? $price;
-        $disc  = ($isRetail && $mrp && $price && $mrp > $price) ? (int) round((($mrp - $price) / $mrp) * 100) : 0;
-
+        $disc  = ($mrp && $price && $mrp > $price) ? (int) round((($mrp - $price) / $mrp) * 100) : 0;
+        
         $avail = $variants->sum(fn ($v) => max(0, (float) $v->stock - (float) $v->reserved_stock));
         $inStock = $product->track_stock ? $avail > 0 : true;
 
@@ -64,23 +85,38 @@
             }
         }
 
+        $productUrl = ($product->sale_type === 'wholesale' || (!$isRetail && $product->sale_type === 'both'))
+            ? route('trading.products.show', $product->slug)
+            : route('products.show', $product->slug);
+
         return [
-            'p' => $product, 'variant' => $variant, 'image' => $image,
+            'p' => $product, 'variant' => $variant, 'image' => $image, 'imgUrl' => $imgUrl,
             'price' => $price, 'mrp' => $mrp, 'low' => $low, 'high' => $high, 'disc' => $disc,
             'inStock' => $inStock, 'cat' => $catSlug, 'group' => $group, 'item' => $item, 'attrs' => $attrs,
             'specs' => $product->short_description
                 ? Str::limit(strip_tags($product->short_description), 90)
                 : collect([$product->brand?->name, $product->model_no])->filter()->implode(', '),
             'rating' => rtrim(rtrim(number_format((float) $product->rating_avg, 1), '0'), '.'),
-            'url' => $isRetail ? route('products.show', $product->slug) : route('trading.products.show', $product->slug),
+            'url' => $productUrl,
         ];
     });
 
-    // price slider bounds from the listed products
+    // price slider bounds from backend context (fallback to listed cards)
     $shown = $cards->map(fn ($c) => $isRetail ? $c['price'] : $c['high'])->filter();
-    $bMin  = $shown->isNotEmpty() ? (int) floor($cards->map(fn ($c) => $isRetail ? $c['price'] : $c['low'])->filter()->min()) : 0;
-    $bMax  = $shown->isNotEmpty() ? (int) ceil($shown->max()) : 1000;
+    $bMin  = $priceBoundMin ?? ($shown->isNotEmpty() ? (int) floor($cards->map(fn ($c) => $isRetail ? $c['price'] : $c['low'])->filter()->min()) : 0);
+    $bMax  = $priceBoundMax ?? ($shown->isNotEmpty() ? (int) ceil($shown->max()) : 1000);
+    if ($bMax < $bMin) {
+        $bMax = $bMin + 100;
+    }
     $step  = max(1, (int) round(($bMax - $bMin) / 100));
+
+    $reqBrands   = array_map('strval', (array) request('brand', []));
+    $reqAttrs    = (array) request('attribute', []);
+    $reqMaxPrice = request()->filled('max_price') ? min($bMax, max($bMin, (int) request('max_price'))) : $bMax;
+    $reqDiscs    = array_map('strval', (array) request('discount', []));
+    $reqRatings  = array_map('strval', (array) request('rating', []));
+    $reqAvails   = array_map('strtolower', array_map('strval', (array) request('availability', [])));
+    $reqSort     = request('sort', $searchQuery !== '' ? 'relevance' : 'popularity');
 
     $subcatBgs = ['#e8eef5', '#eef2f6', '#eaf4fb', '#eef6fb', '#e8f0ea', '#eef0f4', '#eaf3e6', '#fbf6e4'];
 @endphp
@@ -123,7 +159,15 @@
                             </summary>
                             <div class="pl-filter-body">
                                 @foreach($brands as $brand)
-                                    <label class="pl-filter-check"><input type="checkbox" data-filter="brand" value="{{ $brand->name }}" /><span>{{ $brand->name }}</span></label>
+                                    @php
+                                        $isBrandChecked = in_array($brand->slug, $reqBrands, true)
+                                            || in_array((string) $brand->id, $reqBrands, true)
+                                            || in_array($brand->name, $reqBrands, true);
+                                    @endphp
+                                    <label class="pl-filter-check">
+                                        <input type="checkbox" data-filter="brand" data-param="brand[]" data-param-val="{{ $brand->slug }}" value="{{ $brand->name }}" @checked($isBrandChecked) />
+                                        <span>{{ $brand->name }}</span>
+                                    </label>
                                 @endforeach
                             </div>
                         </details>
@@ -131,13 +175,19 @@
 
                     @foreach($filters as $filter)
                         @if($filter->options->isNotEmpty())
+                            @php
+                                $selectedAttrOpts = array_map('strval', (array) ($reqAttrs[$filter->id] ?? []));
+                            @endphp
                             <details class="pl-filter-group" open>
                                 <summary class="pl-filter-summary">
                                     {{ $filter->name }} <i class="fa-solid fa-chevron-down"></i>
                                 </summary>
                                 <div class="pl-filter-body">
                                     @foreach($filter->options as $option)
-                                        <label class="pl-filter-check"><input type="checkbox" data-filter="{{ $attrKey[$filter->id] }}" value="{{ $option->label }}" /><span>{{ $option->label }}</span></label>
+                                        <label class="pl-filter-check">
+                                            <input type="checkbox" data-filter="{{ $attrKey[$filter->id] }}" data-param="attribute[{{ $filter->id }}][]" data-param-val="{{ $option->id }}" value="{{ $option->label }}" @checked(in_array((string) $option->id, $selectedAttrOpts, true)) />
+                                            <span>{{ $option->label }}</span>
+                                        </label>
                                     @endforeach
                                 </div>
                             </details>
@@ -149,9 +199,9 @@
                             Price Range <i class="fa-solid fa-chevron-down"></i>
                         </summary>
                         <div class="pl-filter-body pl-price-range">
-                            <input type="range" min="{{ $bMin }}" max="{{ $bMax }}" step="{{ $step }}" value="{{ $bMax }}" data-filter="price" data-range="max" />
+                            <input type="range" min="{{ $bMin }}" max="{{ $bMax }}" step="{{ $step }}" value="{{ $reqMaxPrice }}" data-filter="price" data-param="max_price" data-range="max" />
                             <div class="pl-price-labels">
-                                <span>₹{{ $inr($bMin, 0) }}</span><span>₹{{ $inr($bMax, 0) }}</span>
+                                <span>₹{{ $inr($bMin, 0) }}</span><span>₹{{ $inr($reqMaxPrice, 0) }}</span>
                             </div>
                         </div>
                     </details>
@@ -162,7 +212,10 @@
                         </summary>
                         <div class="pl-filter-body">
                             @foreach([10, 20, 30, 40] as $d)
-                                <label class="pl-filter-check"><input type="checkbox" data-filter="discount" value="{{ $d }}% and above" /><span>{{ $d }}% and above</span></label>
+                                <label class="pl-filter-check">
+                                    <input type="checkbox" data-filter="discount" data-param="discount[]" data-param-val="{{ $d }}" value="{{ $d }}% and above" @checked(in_array((string) $d, $reqDiscs, true)) />
+                                    <span>{{ $d }}% and above</span>
+                                </label>
                             @endforeach
                         </div>
                     </details>
@@ -172,8 +225,8 @@
                             Customer Ratings <i class="fa-solid fa-chevron-down"></i>
                         </summary>
                         <div class="pl-filter-body">
-                            <label class="pl-filter-check"><input type="checkbox" data-filter="rating" value="4★ &amp; above" /><span>4★ &amp; above</span></label>
-                            <label class="pl-filter-check"><input type="checkbox" data-filter="rating" value="3★ &amp; above" /><span>3★ &amp; above</span></label>
+                            <label class="pl-filter-check"><input type="checkbox" data-filter="rating" data-param="rating[]" data-param-val="4" value="4★ &amp; above" @checked(in_array('4', $reqRatings, true)) /><span>4★ &amp; above</span></label>
+                            <label class="pl-filter-check"><input type="checkbox" data-filter="rating" data-param="rating[]" data-param-val="3" value="3★ &amp; above" @checked(in_array('3', $reqRatings, true)) /><span>3★ &amp; above</span></label>
                         </div>
                     </details>
 
@@ -182,8 +235,8 @@
                             Availability <i class="fa-solid fa-chevron-down"></i>
                         </summary>
                         <div class="pl-filter-body">
-                            <label class="pl-filter-check"><input type="checkbox" data-filter="availability" value="In Stock" /><span>In Stock</span></label>
-                            <label class="pl-filter-check"><input type="checkbox" data-filter="availability" value="Out of Stock" /><span>Out of Stock</span></label>
+                            <label class="pl-filter-check"><input type="checkbox" data-filter="availability" data-param="availability[]" data-param-val="in_stock" value="In Stock" @checked(in_array('in_stock', $reqAvails, true)) /><span>In Stock</span></label>
+                            <label class="pl-filter-check"><input type="checkbox" data-filter="availability" data-param="availability[]" data-param-val="out_of_stock" value="Out of Stock" @checked(in_array('out_of_stock', $reqAvails, true)) /><span>Out of Stock</span></label>
                         </div>
                     </details>
                 </div>
@@ -193,7 +246,14 @@
         <div class="pl-content">
             <nav class="pl-breadcrumb" id="plBreadcrumb" aria-label="Breadcrumb">
                 <a href="{{ url('/') }}">Home</a><span aria-hidden="true">›</span>
-                <span aria-current="page">{{ $pageTitle }}</span>
+                @if($searchQuery !== '')
+                    <a href="{{ $indexUrl }}">{{ $isRetail ? 'Products' : 'Trading Products' }}</a><span aria-hidden="true">›</span>
+                    <span aria-current="page">Search: "{{ $searchQuery }}"</span>
+                @elseif($selectedCategory)
+                    <span aria-current="page">{{ $selectedCategory->name }}</span>
+                @else
+                    <span aria-current="page">{{ $pageTitle }}</span>
+                @endif
             </nav>
 
             @if($isRetail)
@@ -208,7 +268,7 @@
                                             $imgs = collect([$child->image ? asset('storage/' . $child->image) : $noImage]);
                                         }
                                     @endphp
-                                    <a href="{{ $indexUrl }}?{{ http_build_query(['cat' => $category->slug, 'group' => $child->name]) }}" class="pl-subcat-card" style="--card-bg:{{ $subcatBgs[$loop->index % count($subcatBgs)] }}">
+                                    <a href="{{ $indexUrl }}?{{ http_build_query(['cat' => $category->slug, 'group' => $child->slug]) }}" class="pl-subcat-card" style="--card-bg:{{ $subcatBgs[$loop->index % count($subcatBgs)] }}">
                                         <div class="pl-subcat-media">
                                             @foreach($imgs as $src)
                                                 <img src="{{ $src }}" alt="" loading="lazy" width="100" height="100" />
@@ -241,12 +301,12 @@
                 <div class="pl-sort-wrap">
                     <span class="pl-sort-label">Sort By</span>
                     <div class="pl-sort-tabs" id="plSortTabs" role="tablist">
-                        <button type="button" class="pl-sort-tab" data-sort="relevance" role="tab">Relevance</button>
-                        <button type="button" class="pl-sort-tab is-active" data-sort="popularity" role="tab">Popularity</button>
-                        <button type="button" class="pl-sort-tab" data-sort="price-asc" role="tab">Price — Low to High</button>
-                        <button type="button" class="pl-sort-tab" data-sort="price-desc" role="tab">Price — High to Low</button>
-                        <button type="button" class="pl-sort-tab" data-sort="rating" role="tab">Customer Rating</button>
-                        <button type="button" class="pl-sort-tab" data-sort="newest" role="tab">Newest</button>
+                        <button type="button" class="pl-sort-tab {{ $reqSort === 'relevance' ? 'is-active' : '' }}" data-sort="relevance" role="tab">Relevance</button>
+                        <button type="button" class="pl-sort-tab {{ in_array($reqSort, ['popularity', 'popular'], true) ? 'is-active' : '' }}" data-sort="popularity" role="tab">Popularity</button>
+                        <button type="button" class="pl-sort-tab {{ in_array($reqSort, ['price-asc', 'price_asc'], true) ? 'is-active' : '' }}" data-sort="price-asc" role="tab">Price — Low to High</button>
+                        <button type="button" class="pl-sort-tab {{ in_array($reqSort, ['price-desc', 'price_desc'], true) ? 'is-active' : '' }}" data-sort="price-desc" role="tab">Price — High to Low</button>
+                        <button type="button" class="pl-sort-tab {{ $reqSort === 'rating' ? 'is-active' : '' }}" data-sort="rating" role="tab">Customer Rating</button>
+                        <button type="button" class="pl-sort-tab {{ in_array($reqSort, ['newest', 'latest'], true) ? 'is-active' : '' }}" data-sort="newest" role="tab">Newest</button>
                     </div>
                 </div>
             </div>
@@ -275,7 +335,7 @@
                             <i class="fa-regular fa-heart"></i>
                         </button>
                         <div class="pl-card-img-wrap">
-                            <img src="{{ $c['image'] ? asset('storage/' . $c['image']->path) : $noImage }}" alt="{{ $c['image']?->alt ?? $product->title }}" loading="lazy" />
+                            <img src="{{ $c['imgUrl'] }}" alt="{{ $c['image']?->alt ?? $product->title }}" loading="lazy" />
                         </div>
                         @if($isRetail && $product->is_featured)
                             <span class="pl-sponsored">Sponsored</span>
@@ -292,8 +352,11 @@
                             <span class="pl-reviews">({{ $inr($product->rating_count, 0) }})</span>
                         </div>
                         <div class="pl-price-row">
-                            @if($isRetail)
-                                <span class="pl-price">₹{{ $inr($c['price']) }}</span>
+                            @if($product->sale_type === 'wholesale')
+                                <span class="pl-price">₹{{ $inr($c['low']) }}@if($c['high'] && $c['high'] != $c['low'])-{{ $inr($c['high']) }}@endif</span>
+                                <span class="pl-moq">MOQ: {{ $qty($product->min_order_qty) }}</span>
+                            @elseif($isRetail || $product->sale_type === 'retail')
+                                <span class="pl-price">₹{{ $inr($c['price'] ?? $c['low']) }}</span>
                                 @if($c['disc'] > 0)
                                     <span class="pl-mrp">₹{{ $inr($c['mrp']) }}</span>
                                     <span class="pl-discount">{{ $c['disc'] }}% off</span>
@@ -314,9 +377,26 @@
                     </article>
                 @endforeach
             </div>
-            <p class="pl-empty" id="plEmpty" @if($cards->isNotEmpty()) hidden @endif>
-                No products match your filters. Try adjusting or clearing filters.
-            </p>
+            <div class="pl-empty text-center py-5" id="plEmpty" @if($cards->isNotEmpty()) hidden @endif style="padding: 48px 20px; text-align: center;">
+                <div style="font-size: 42px; color: #94a3b8; margin-bottom: 14px;"><i class="fa-solid fa-magnifying-glass"></i></div>
+                <h3 style="font-weight: 700; color: #0f2a4a; margin-bottom: 8px;">
+                    @if($searchQuery !== '')
+                        No products found matching "{{ $searchQuery }}"
+                    @else
+                        No products match your filters
+                    @endif
+                </h3>
+                <p style="color: #64748b; max-width: 480px; margin: 0 auto 20px; font-size: 14px;">
+                    @if($searchQuery !== '')
+                        Check for spelling mistakes, try more general keywords, or search by category, brand, or model.
+                    @else
+                        Try adjusting your filters or search criteria to view more products.
+                    @endif
+                </p>
+                <a href="{{ $indexUrl }}" class="btn btn-primary" style="display: inline-block; padding: 10px 24px; background: #0f2a4a; color: #fff; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 14px;">
+                    View All Products
+                </a>
+            </div>
 
             @if($products instanceof \Illuminate\Contracts\Pagination\Paginator)
                 <div class="pl-pagination">{{ $products->withQueryString()->links() }}</div>

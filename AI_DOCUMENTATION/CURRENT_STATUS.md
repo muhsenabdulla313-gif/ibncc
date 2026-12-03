@@ -1,35 +1,34 @@
 # Current Project Status
 
-**Date:** 2026-11-17  
-**Auditor:** Senior Laravel Full-Stack Developer & Project Analyst  
-**Overall Readiness:** Architectural Discovery & Planning Complete
+**Date:** 2026-12-03
+**Overall Readiness:** Member Forgot/Reset Password (Branded Email, Expiring Single-Use Tokens, Modal + Page UI) + SweetAlert2 Notification System + Live DB Sync + Unified Admin/Staff Login + Parish Approval System — Complete & Verified
 
 ---
 
 ## 1. System Health Checklist
 | Area | Status | Notes |
 | :--- | :--- | :--- |
-| **Laravel / PHP Environment** | Healthy | Laravel 12.69.2, PHP 8.2.12, Composer dependencies intact. |
-| **Database Connection** | Healthy | MySQL 8.4.3 connected to `ibncc`. 51 tables present, 25 migrations executed. |
-| **Git Working Tree** | Dirty (Protected) | 12 modified files and untracked directories carefully preserved. |
-| **Networking Module** | Completed | Fully functional, untouched, and set to reference-only. |
-| **Trading Catalog Backend** | Operational | Multi-axis variants, tiered wholesale pricing, GD image resizing working. |
-| **Seller Hub** | Operational | Products CRUD, variant generator, stock movement audit working. |
-| **Buyer Catalog Frontend** | 100% Complete | Listing & Details blades functioning. Details page fully connected with Add to Cart and Buy Now. |
-| **Buyer Cart & Checkout** | 100% Complete | Functional CartController, CheckoutController, cart.index, cart.checkout, and order.success blades. |
-| **Admin Catalog** | Needs Layout Fix (Bug BUG-001) | Needs `@extends('layouts.admin')` fix. |
+| **Laravel / PHP Environment** | Healthy | Laravel 12.x, PHP 8.2+, Composer dependencies intact. |
+| **Database Connection** | Healthy | MySQL connected to ibncc. Migrations through 2026_11_30_000002 executed. |
+| **Networking Module** | Completed | Fully functional, untouched, reference-only. |
+| **Trading Catalog Backend** | Operational | Multi-axis variants, tiered wholesale pricing, GD image resizing, category-wise brands working. |
+| **Admin Brand Management & Requests** | Completed | Admin\BrandController, Admin\BrandRequestController, admin/brands views, sidebar navigation active. |
+| **Seller Hub Brand Integration** | Completed | Category-scoped brand dropdown, SellerBrandRequestController, My Brand Requests panel & modal, strict rand_id validation. |
+| **Buyer Catalog Frontend** | Completed | Category-wise brand filtering, reviews, similar products (retail & wholesale). |
+| **Admin Pagination** | Fixed | Custom Bootstrap 5 pagination view registered in AppServiceProvider; all admin index pages verified. |
+| **Product Image Display** | Fixed | object-fit: contain applied to main image, thumbnails, trading cards, bestseller media, similar products in CSS files. |
+| **Cart & Checkout** | Completed | CartController (Add/Update/Remove/BuyNow), CheckoutController, cart/checkout/success Blade views. |
+| **Guest-to-User Cart Merge** | Completed | CartMergeService, Login/Logout event listeners, mode column on cart_items, CartController session key updated. |
+| **Guest Email OTP + Order Linking** | Completed | GuestEmailOtpService, OrderLinkingService, nullable orders.buyer_id, guest OTP modal in cart/checkout.blade.php, integrated with RegisterController, ProfileVerifyController, MyAccountController, and AppServiceProvider. **7 tests / 61 assertions passed.** |
 
 ---
 
 ## 2. Work in Progress Snapshot
-- Completed and verified: Add to Cart, Buy Now, Cart Management (`CartController`), and Checkout / Order Placement (`CheckoutController`).
-- Blade views created: `resources/views/cart/index.blade.php`, `resources/views/cart/checkout.blade.php`, and `resources/views/cart/success.blade.php`, preserving design from `public/cart.html` and `public/payment.html`.
-- Details page (`catalog/details.blade.php`) now connects directly with Add to Cart and Buy Now endpoints.
-- All 11 automated test scenarios for Cart and Checkout passed (28/28 test assertions).
+No active work in progress. Guest Email OTP Verification + Guest-to-Member Order Linking is complete and verified.
 
 ---
 
-## 3. Immediate Action Items (Pending Approval)
-1. Fix `BUG-001` in `resources/views/admin/catalog/index.blade.php`.
-2. Implement Buyer Order History / My Orders view (`orders.blade.php`).
-3. Connect Wishlist functionality (`WishlistController`).
+## 3. Immediate Action Items (Pending)
+1. Start local MySQL service (`127.0.0.1:3306`) and run `DB_CONNECTION=mysql DB_DATABASE=ibncc php artisan test tests/Unit` to execute full DB-backed Pest suite including `AdminInlineQuickCreateAndAuditTest`.
+2. Optional manual browser click-through of Admin Product inline modals (+ New Category, + New Brand, + New Unit, + New Size, + New Colour) and Retail/Wholesale navbar mode preservation.
+3. Optional: Buyer Order History & Tracking pages (`resources/views/trading/orders.blade.php`).

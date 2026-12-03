@@ -9,11 +9,14 @@
   "use strict";
 
   const params = new URLSearchParams(window.location.search);
+  const isStaticHtml = window.location.pathname.endsWith(".html");
+  const initialQuery = (params.get("q") || "").trim();
   const state = {
-    cat: params.get("cat") || "electronics",
+    q: initialQuery,
+    cat: params.get("cat") || (isStaticHtml ? "electronics" : ""),
     group: params.get("group") || "",
     item: params.get("item") || "",
-    sort: "popularity",
+    sort: params.get("sort") || (initialQuery ? "relevance" : "popularity"),
     wishlist: new Set(JSON.parse(sessionStorage.getItem("plWishlist") || "[]")),
     cartCount: Number(sessionStorage.getItem("plCartCount") || "0"),
   };
@@ -126,7 +129,7 @@
   }
 
   function renderBreadcrumb() {
-    if (!els.breadcrumb) return;
+    if (!els.breadcrumb || !isStaticHtml) return;
 
     const listPage = listPagePath();
     const parts = [
@@ -211,6 +214,7 @@
   }
 
   function matchesContext(card) {
+    if (!isStaticHtml || state.q) return true;
     if (state.cat && card.dataset.cat !== state.cat) return false;
     if (state.group && norm(card.dataset.group) !== norm(state.group)) return false;
     if (state.item && norm(card.dataset.item) !== norm(state.item)) return false;
@@ -229,6 +233,9 @@
           return Number(card.dataset.discount) >= minDisc;
         }
         const attr = cardAttr(card, id);
+        if (id === "brand") {
+          return val.some((v) => norm(attr) === norm(v));
+        }
         const specs = card.querySelector(".pl-card-specs")?.textContent || "";
         return val.some((v) => attr === v || specs.includes(v));
       }
@@ -308,8 +315,52 @@
     });
   }
 
+  function navigateWithFilters() {
+    const next = new URLSearchParams(window.location.search);
+    const managedKeys = ["brand", "brand[]", "max_price", "discount", "discount[]", "rating", "rating[]", "availability", "availability[]", "sort", "page"];
+    for (const key of [...next.keys()]) {
+      if (managedKeys.includes(key) || key.startsWith("attribute[")) {
+        next.delete(key);
+      }
+    }
+
+    const set = activeFilterSet();
+    if (set) {
+      set.querySelectorAll('input[type="checkbox"][data-param]:checked').forEach((cb) => {
+        const param = cb.dataset.param;
+        const val = cb.dataset.paramVal ?? cb.value;
+        if (param && val !== "") {
+          next.append(param, val);
+        }
+      });
+
+      set.querySelectorAll('input[type="range"][data-param]').forEach((range) => {
+        const max = Number(range.max);
+        const value = Number(range.value);
+        if (value < max) {
+          next.set(range.dataset.param, String(value));
+        }
+      });
+    }
+
+    const defaultSort = state.q ? "relevance" : "popularity";
+    if (state.sort && state.sort !== defaultSort) {
+      next.set("sort", state.sort);
+    }
+
+    const qs = next.toString();
+    window.location.assign(window.location.pathname + (qs ? "?" + qs : ""));
+  }
+
   function applyView() {
     const filters = readFilters();
+    if (!isStaticHtml) {
+      renderApplied(filters);
+      renderSortTabs();
+      syncWishlistButtons();
+      return;
+    }
+
     const cards = [...(els.grid?.querySelectorAll(".pl-card") || [])];
     const inContext = cards.filter(matchesContext);
     const matched = sortCards(inContext.filter((card) => productMatchesFilters(card, filters)));
@@ -358,11 +409,19 @@
       const btn = e.target.closest("[data-sort]");
       if (!btn) return;
       state.sort = btn.dataset.sort;
+      if (!isStaticHtml) {
+        navigateWithFilters();
+        return;
+      }
       applyView();
     });
 
     els.filters?.addEventListener("change", (e) => {
       if (!e.target.closest("[data-filter]")) return;
+      if (!isStaticHtml) {
+        navigateWithFilters();
+        return;
+      }
       applyView();
     });
 
@@ -371,7 +430,7 @@
       if (!range) return;
       const label = range.closest(".pl-price-range")?.querySelector(".pl-price-labels span:last-child");
       if (label) label.textContent = formatPrice(Number(range.value));
-      applyView();
+      if (isStaticHtml) applyView();
     });
 
     els.applied?.addEventListener("click", (e) => {
@@ -381,7 +440,7 @@
       const set = activeFilterSet();
 
       if (key === "__sort") {
-        state.sort = "relevance";
+        state.sort = state.q ? "relevance" : "popularity";
       } else if (key.includes("::")) {
         const [id, val] = key.split("::");
         set?.querySelectorAll(`input[type="checkbox"][data-filter="${id}"]`).forEach((cb) => {
@@ -394,12 +453,20 @@
           if (label) label.textContent = formatPrice(Number(range.max));
         });
       }
+      if (!isStaticHtml) {
+        navigateWithFilters();
+        return;
+      }
       applyView();
     });
 
     els.clearAll?.addEventListener("click", () => {
-      state.sort = "popularity";
+      state.sort = state.q ? "relevance" : "popularity";
       resetFilterInputs();
+      if (!isStaticHtml) {
+        navigateWithFilters();
+        return;
+      }
       applyView();
     });
 

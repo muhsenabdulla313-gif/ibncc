@@ -284,19 +284,8 @@
     cards.forEach((card) => card.classList.add("is-visible"));
   }
 
-  /* ---------- Search form (demo) ---------- */
+  /* ---------- Search form (wired to backend GET submission) ---------- */
 
-  const searchForm = document.querySelector(".search-bar");
-  searchForm?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const input = searchForm.querySelector("input");
-    const query = input?.value.trim();
-    if (query) {
-      input.blur();
-      /* Placeholder — wire to real search when backend is ready */
-      console.info(`Search: ${query}`);
-    }
-  });
 
   /* ---------- Networking directory (demo) ---------- */
 

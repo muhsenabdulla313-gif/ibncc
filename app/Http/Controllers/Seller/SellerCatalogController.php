@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Services\SellerProductService;
 use Illuminate\Http\Request;
@@ -24,5 +25,19 @@ class SellerCatalogController extends Controller
     public function attributes(Request $request, Category $category, SellerProductService $svc)
     {
         return $svc->attributesFor($category, $request->query('sale_type'))->values();
+    }
+
+    /** Active brands available for a given category branch. Used by the seller product form brand dropdown. */
+    public function brands(Category $category)
+    {
+        $brands = Brand::active()
+            ->forCategoryBranch($category)
+            ->orderBy('name')
+            ->get(['id', 'name', 'slug']);
+
+        return response()->json([
+            'category_id' => $category->id,
+            'brands'      => $brands,
+        ]);
     }
 }

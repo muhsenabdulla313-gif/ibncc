@@ -47,8 +47,13 @@
                         </div>
                         <div class="row">
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Category</label>
-                                <select name="category_id" class="form-select">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Category</label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-category" title="Create a new category without leaving this form">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="category_id" class="form-select js-searchable-select" data-placeholder="Search category by name...">
                                     <option value="">Select Category</option>
                                     @foreach($categories as $cat)
                                         <option value="{{ $cat->id }}" {{ old('category_id') == $cat->id ? 'selected' : '' }}>
@@ -58,19 +63,32 @@
                                 </select>
                             </div>
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Brand</label>
-                                <select name="brand_id" class="form-select">
-                                    <option value="">Select Brand</option>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Brand</label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-brand" title="Create a new brand and assign it to the selected category">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="brand_id" class="form-select js-searchable-select" data-placeholder="Search brand...">
+                                    <option value="">Generic / Unbranded</option>
                                     @foreach($brands as $brand)
                                         <option value="{{ $brand->id }}" {{ old('brand_id') == $brand->id ? 'selected' : '' }}>
                                             {{ $brand->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <div id="adminBrandHint" class="form-text text-muted">
+                                    {{ old('category_id') ? ($brands->count() . ' brand(s) available for the selected category.') : 'Select a category first to view assigned brands.' }}
+                                </div>
                             </div>
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Unit <span class="text-danger">*</span></label>
-                                <select name="unit_id" class="form-select" required>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0">Unit <span class="text-danger">*</span></label>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-quick-unit" title="Create a new measurement unit">
+                                        <i class="fa fa-plus-circle me-1"></i>New
+                                    </button>
+                                </div>
+                                <select name="unit_id" class="form-select js-searchable-select" data-placeholder="Search unit..." required>
                                     @foreach($units as $unit)
                                         <option value="{{ $unit->id }}" {{ old('unit_id') == $unit->id ? 'selected' : '' }}>
                                             {{ $unit->name }}
@@ -90,27 +108,46 @@
                     </div>
                 </div>
 
+                @include('admin.products.partials.category-attributes-section')
+
                 {{-- Pricing & Stock Card --}}
                 <div class="card card-round mb-3">
-                    <div class="card-header"><h5 class="card-title mb-0">Pricing &amp; Stock</h5></div>
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="card-title mb-0">Pricing &amp; Stock</h5>
+                            <small class="text-muted">Choose whether all variants share one price or each variant has its own price.</small>
+                        </div>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Pricing Mode">
+                            <input type="radio" class="btn-check" name="pricing_mode" id="pmCommon" value="common" {{ old('pricing_mode', 'common') === 'common' ? 'checked' : '' }}>
+                            <label class="btn btn-outline-primary" for="pmCommon">Same price for all variants</label>
+                            <input type="radio" class="btn-check" name="pricing_mode" id="pmVariant" value="variant" {{ old('pricing_mode') === 'variant' ? 'checked' : '' }}>
+                            <label class="btn btn-outline-primary" for="pmVariant">Different price per variant</label>
+                        </div>
+                    </div>
                     <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
+                        <div id="variantPricingHint" class="alert alert-info py-2 px-3 small mb-3" hidden>
+                            <i class="fa fa-info-circle me-1"></i>
+                            <strong>Variant-Specific Pricing Active:</strong> Enter Selling Price, MRP, and (for Wholesale) Volume Tiers directly on each variant row below. If no variants are added, add at least one variant or switch back to common pricing.
+                        </div>
+                        <div class="row" id="commonPricingSection">
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label fw-bold">Selling Price (₹) <span class="text-danger">*</span></label>
                                 <input type="number" step="0.01" name="price" class="form-control" value="{{ old('price') }}" placeholder="1299" required>
                             </div>
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label fw-bold">MRP (₹)</label>
                                 <input type="number" step="0.01" name="mrp" class="form-control" value="{{ old('mrp') }}" placeholder="2999">
                             </div>
+                        </div>
+                        <div class="row">
                             <div class="col-md-4 mb-3">
-                                <label class="form-label fw-bold">Stock Quantity</label>
+                                <label class="form-label fw-bold">Default Stock Quantity</label>
                                 <input type="number" name="stock" class="form-control" value="{{ old('stock', 100) }}">
                             </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Offer / Discount Badge Text</label>
-                            <input type="text" name="offer_text" class="form-control" value="{{ old('offer_text') }}" placeholder="e.g. 50% OFF or Wholesale Price from 10 pcs">
+                            <div class="col-md-8 mb-3">
+                                <label class="form-label fw-bold">Offer / Discount Badge Text</label>
+                                <input type="text" name="offer_text" class="form-control" value="{{ old('offer_text') }}" placeholder="e.g. 50% OFF or Wholesale Price from 10 pcs">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -239,6 +276,39 @@
                         </div>
                     </div>
                 </div>
+
+                {{-- Product Variants & Colour Galleries (Optional) --}}
+                <div class="card card-round mb-3">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0"><i class="fas fa-layer-group text-primary me-2"></i>Variants &amp; Colour Image Galleries <small class="text-muted fw-normal">(Optional)</small></h5>
+                            <small class="text-muted">Add colour/size variants. Multiple sizes of the same colour automatically share one colour image gallery.</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddNewVariant">
+                            <i class="fa fa-plus me-1"></i> Add Variant
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Colour</th>
+                                        <th>Size</th>
+                                        <th>SKU</th>
+                                        <th class="vp-col" style="width:110px" hidden>Price (₹)</th>
+                                        <th class="vp-col" style="width:110px" hidden>MRP (₹)</th>
+                                        <th style="width:90px">Stock</th>
+                                        <th class="vp-ws-col text-center" style="width:70px" hidden>Tiers</th>
+                                        <th style="width:45px"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="newVariantsTbody"></tbody>
+                            </table>
+                        </div>
+                        <div id="dynamicColorGalleries" class="mt-3"></div>
+                    </div>
+                </div>
             </div>
 
             {{-- Right column: Organization, Media & Status --}}
@@ -248,7 +318,7 @@
                     <div class="card-header"><h5 class="card-title mb-0">Seller / Vendor Assignment</h5></div>
                     <div class="card-body">
                         <label class="form-label fw-bold">Assigned Seller</label>
-                        <select name="user_id" class="form-select">
+                        <select name="user_id" class="form-select js-searchable-select" data-placeholder="Search seller by name or email...">
                             <option value="">Admin / In-House Store</option>
                             @foreach($sellers as $s)
                                 <option value="{{ $s->id }}" {{ old('user_id') == $s->id ? 'selected' : '' }}>
@@ -316,18 +386,22 @@
                     </div>
                 </div>
 
-                {{-- Primary Image --}}
+                {{-- Product Gallery Images --}}
                 <div class="card card-round mb-3">
-                    <div class="card-header"><h5 class="card-title mb-0">Product Image</h5></div>
-                    <div class="card-body">
-                        <div class="mb-3">
-                            <label class="form-label">Upload File</label>
-                            <input type="file" name="image" class="form-control" accept="image/*">
+                    <div class="card-header"><h5 class="card-title mb-0">Product Images</h5></div>
+                    <div class="card-body adm-uploader-box" data-primary-radio="general_primary_choice">
+                        <input type="hidden" name="primary_new_index" class="adm-primary-new-index" value="0">
+                        <input type="file" name="gallery_images[]" class="d-none adm-file-input" accept="image/*" multiple>
+                        <div class="adm-dropzone">
+                            <i class="fa fa-images fa-lg text-primary mb-1 d-block"></i>
+                            <div class="small fw-bold">Click or drag &amp; drop multiple images</div>
+                            <small class="text-muted">Select multiple views (Front, Side, Back, etc.) and pick the main image.</small>
                         </div>
-                        <div class="text-center my-2 text-muted fw-bold">OR</div>
-                        <div class="mb-3">
-                            <label class="form-label">Image URL</label>
-                            <input type="url" name="image_url" class="form-control" value="{{ old('image_url') }}" placeholder="https://images.unsplash.com/...">
+                        <div class="adm-img-grid adm-new-preview-grid"></div>
+                        <div class="text-center my-2 text-muted fw-bold small">OR</div>
+                        <div class="mb-0">
+                            <label class="form-label small">Image URL (Fallback)</label>
+                            <input type="url" name="image_url" class="form-control form-control-sm" value="{{ old('image_url') }}" placeholder="https://images.unsplash.com/...">
                         </div>
                     </div>
                 </div>
@@ -344,6 +418,7 @@
         </div>
     </form>
 </div>
+@include('admin.products.partials.quick-color-modal')
 @endsection
 
 @push('scripts')
@@ -398,24 +473,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    function updateSaleTypeUI() {
-        const saleType = document.querySelector('input[name="sale_type"]:checked')?.value || 'retail';
-        const wholesaleCard = document.getElementById('wholesaleCard');
-        const tiersCard = document.getElementById('tiersCard');
-        const notice = document.getElementById('retailNotice');
-
-        if (saleType === 'retail') {
-            if (notice) notice.classList.remove('d-none');
-            if (wholesaleCard) wholesaleCard.classList.remove('border', 'border-warning');
-            if (tiersCard) tiersCard.classList.remove('border', 'border-primary');
-        } else {
-            if (notice) notice.classList.add('d-none');
-            if (wholesaleCard) wholesaleCard.classList.add('border', 'border-warning');
-            if (tiersCard) tiersCard.classList.add('border', 'border-primary');
-        }
-    }
-    document.querySelectorAll('input[name="sale_type"]').forEach(r => r.addEventListener('change', updateSaleTypeUI));
-    updateSaleTypeUI();
 });
 </script>
+@include('admin.products.partials.brand-category-script')
+@include('admin.products.partials.image-gallery-script')
+@include('admin.products.partials.variant-color-galleries-script')
+@include('admin.products.partials.quick-create-modals')
 @endpush

@@ -62,10 +62,6 @@
     next?.addEventListener("click", () => nudge("forward"));
   });
 
-  document.querySelector(".trading-page .search-bar")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-  });
-
   /* Trading / Marketplace mode tabs */
   const modeTabs = Array.from(document.querySelectorAll(".trading-mode-tab"));
   if (modeTabs.length) {

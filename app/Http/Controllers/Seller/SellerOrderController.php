@@ -8,16 +8,6 @@ use Illuminate\Http\Request;
 
 class SellerOrderController extends Controller
 {
-    /** allowed next statuses for an order line */
-    private const FLOW = [
-        'placed'    => ['contacted', 'confirmed', 'cancelled'],
-        'contacted' => ['confirmed', 'cancelled'],
-        'confirmed' => ['shipped', 'cancelled'],
-        'shipped'   => ['delivered'],
-        'delivered' => [],
-        'cancelled' => [],
-    ];
-
     private function mine(OrderItem $item): OrderItem
     {
         abort_unless($item->seller_id === auth()->id(), 404);
@@ -28,10 +18,17 @@ class SellerOrderController extends Controller
     {
         $item = $this->mine($item);
         $o = $item->order;
+        $next = OrderItem::allowedNextStatuses($item->status);
 
         return [
             'id' => $item->id, 'order_no' => $o->order_no, 'date' => $o->created_at->format('d M Y, H:i'),
-            'status' => $item->status, 'next' => self::FLOW[$item->status] ?? [],
+            'status' => $item->status,
+            'status_label' => OrderItem::statusLabel($item->status),
+            'next' => $next,
+            'next_options' => collect($next)->map(fn ($s) => [
+                'value' => $s,
+                'label' => OrderItem::statusLabel($s),
+            ])->values()->all(),
             'price_type' => $item->price_type,
             'buyer' => ['name' => $o->buyer_name, 'phone' => $o->buyer_phone, 'email' => $o->buyer_email],
             'shipping_address' => $o->shipping_address,
@@ -46,19 +43,26 @@ class SellerOrderController extends Controller
     public function update(Request $request, OrderItem $item)
     {
         $item = $this->mine($item);
+        $allowedAll = implode(',', array_keys(OrderItem::STATUS_LABELS));
+
         $in = $request->validate([
-            'status'      => 'nullable|in:placed,contacted,confirmed,shipped,delivered,cancelled',
+            'status'      => 'nullable|in:' . $allowedAll,
             'seller_note' => 'nullable|string|max:1000',
         ]);
 
         $data = ['seller_note' => $in['seller_note'] ?? null];
 
         if (!empty($in['status']) && $in['status'] !== $item->status) {
-            if (!in_array($in['status'], self::FLOW[$item->status] ?? [])) {
-                return response()->json(['message' => 'That status change is not allowed.', 'errors' => ['status' => ['Invalid status change.']]], 422);
+            if (!in_array($in['status'], OrderItem::allowedNextStatuses($item->status), true)) {
+                return response()->json([
+                    'message' => 'Transition from ' . OrderItem::statusLabel($item->status) . ' to ' . OrderItem::statusLabel($in['status']) . ' is not allowed.',
+                    'errors'  => ['status' => ['Invalid status transition.']],
+                ], 422);
             }
             $data['status'] = $in['status'];
-            if ($in['status'] === 'contacted') $data['contacted_at'] = now();
+            if ($in['status'] === 'contacted') {
+                $data['contacted_at'] = now();
+            }
         }
         $item->update($data);
 
@@ -73,8 +77,8 @@ class SellerOrderController extends Controller
         $s = $order->items()->pluck('status');
         $status = match (true) {
             $s->every(fn ($x) => $x === 'cancelled') => 'cancelled',
-            $s->every(fn ($x) => in_array($x, ['delivered', 'cancelled'])) => 'completed',
-            $s->contains(fn ($x) => in_array($x, ['contacted', 'confirmed', 'shipped', 'delivered'])) => 'processing',
+            $s->every(fn ($x) => in_array($x, ['delivered', 'cancelled', 'returned'], true)) => 'completed',
+            $s->contains(fn ($x) => in_array($x, ['contacted', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'], true)) => 'processing',
             default => 'placed',
         };
         if ($order->status !== $status) $order->update(['status' => $status]);

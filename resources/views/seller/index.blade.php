@@ -25,8 +25,8 @@
           </span>
         </a>
 
-        <form class="search-bar" role="search" action="#" method="get">
-          <input type="search" name="q" placeholder="Search for products, brands and more..." aria-label="Search" />
+        <form class="search-bar" role="search" action="{{ route('products.index') }}" method="get">
+          <input type="search" name="q" value="{{ request('q') }}" placeholder="Search for products, brands and more..." aria-label="Search" />
           <button type="submit" class="search-btn" aria-label="Submit search"><i class="fa-solid fa-magnifying-glass"></i></button>
         </form>
 
@@ -36,9 +36,9 @@
           @else
             <a href="#login" class="btn-login">Login</a>
           @endauth
-          <a href="{{ url('/wishlist') }}" class="icon-btn" aria-label="Wishlist"><i class="fa-regular fa-heart"></i></a>
-          <a href="{{ url('/cart') }}" class="icon-btn cart-btn" aria-label="Shopping cart">
-            <i class="fa-solid fa-cart-shopping"></i><span class="cart-badge">0</span>
+          <a href="{{ route('wishlist.index') }}" class="icon-btn" aria-label="Wishlist"><i class="fa-regular fa-heart"></i></a>
+          <a href="{{ route('cart.index') }}" class="icon-btn cart-btn" aria-label="Shopping cart">
+            <i class="fa-solid fa-cart-shopping"></i><span class="cart-badge">{{ $cartBadgeCount ?? 0 }}</span>
           </a>
         </div>
       </div>
@@ -156,6 +156,18 @@
             </div>
           </div>
 
+          <div class="seller-nav-group">
+            <p class="seller-nav-title"><i class="fa-solid fa-tag" aria-hidden="true"></i> Brands</p>
+            <div class="seller-nav-list" role="tablist" aria-orientation="vertical">
+              <button type="button" class="seller-nav-item" role="tab" data-panel="brand-requests" data-seller-modes="marketplace trading" aria-selected="false">
+                <i class="fa-solid fa-inbox" aria-hidden="true"></i> My Brand Requests
+                @if(isset($brandRequestCount) && $brandRequestCount > 0)
+                  <span class="seller-pill is-pending" style="margin-left:auto;font-size:11px;">{{ $brandRequestCount }}</span>
+                @endif
+              </button>
+            </div>
+          </div>
+
           <a href="{{ url('/your-store') }}" class="seller-nav-store"><i class="fa-solid fa-store" aria-hidden="true"></i> Your Store</a>
         </aside>
 
@@ -189,28 +201,28 @@
                 <div class="dash-icon"><i class="fa-solid fa-box"></i></div>
                 <div>
                   <div class="dash-num">{{ $stats['total_products'] }}</div>
-                  <div class="dash-title">Total Products ({{ $stats['active_products'] }} Active)</div>
+                  <div class="dash-title">Products ({{ $stats['active_products'] }} Active, {{ $stats['pending_products'] ?? 0 }} Pending{{ ($stats['rejected_products'] ?? 0) > 0 ? ', ' . $stats['rejected_products'] . ' Rejected' : '' }})</div>
                 </div>
               </div>
               <div class="seller-dash-card">
-                <div class="dash-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-warehouse"></i></div>
+                <div class="dash-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-indian-rupee-sign"></i></div>
                 <div>
-                  <div class="dash-num">{{ number_format($stats['total_stock']) }}</div>
-                  <div class="dash-title">Total Units in Stock</div>
+                  <div class="dash-num">₹{{ number_format($stats['total_sales'] ?? 0, 2) }}</div>
+                  <div class="dash-title">Total Sales ({{ $stats['completed_orders'] }} Delivered)</div>
                 </div>
               </div>
               <div class="seller-dash-card">
                 <div class="dash-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-receipt"></i></div>
                 <div>
                   <div class="dash-num">{{ $stats['total_orders'] }}</div>
-                  <div class="dash-title">Total Orders Received</div>
+                  <div class="dash-title">Orders ({{ $stats['pending_orders'] }} Pending, {{ $stats['processing_orders'] }} In Progress)</div>
                 </div>
               </div>
               <div class="seller-dash-card">
-                <div class="dash-icon" style="background:#fef2f2; color:#dc2626;"><i class="fa-solid fa-clock"></i></div>
+                <div class="dash-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-warehouse"></i></div>
                 <div>
-                  <div class="dash-num">{{ $stats['pending_orders'] }}</div>
-                  <div class="dash-title">Pending Fulfillment</div>
+                  <div class="dash-num">{{ number_format($stats['total_stock']) }}</div>
+                  <div class="dash-title">Total Units in Stock</div>
                 </div>
               </div>
             </div>
@@ -338,9 +350,14 @@
                 @endforeach
 
                 <div class="seller-field">
-                  <label for="productBrand">Brand <span class="hint">optional</span></label>
-                  <input id="productBrand" name="brand_name" type="text" list="brandList" maxlength="120" autocomplete="off" />
-                  <datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b }}"></option>@endforeach</datalist>
+                  <label for="productBrandSelect">Brand <span class="hint">optional</span></label>
+                  <select id="productBrandSelect" name="brand_id" class="seller-select">
+                    <option value="">Generic / Unbranded</option>
+                  </select>
+                  <div id="brandLoadingHint" class="hint" style="margin-top:4px;">Select a category first to load available brands.</div>
+                  <button type="button" id="requestBrandBtn" class="seller-btn seller-btn-ghost" style="margin-top:6px;font-size:12px;padding:4px 10px;" hidden>
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> My brand isn't listed? Request a new brand
+                  </button>
                 </div>
                 <div class="seller-field">
                   <label for="productSku">Product code (SKU)</label>
@@ -571,7 +588,7 @@
                       <td>{{ $i->title }}</td>
                       <td>{{ rtrim(rtrim(number_format($i->qty, 3, '.', ''), '0'), '.') }}</td>
                       <td>₹{{ number_format($i->line_total, 2) }}</td>
-                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ ucfirst($i->status) }}</span></td>
+                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ \App\Models\OrderItem::statusLabel($i->status) }}</span></td>
                       <td><a class="seller-order-link" href="#" data-item="{{ $i->id }}">See Details</a></td>
                     </tr>
                   @empty
@@ -606,7 +623,7 @@
                       <td>{{ $i->title }}</td>
                       <td>{{ rtrim(rtrim(number_format($i->qty, 3, '.', ''), '0'), '.') }} {{ $i->unit_name }}</td>
                       <td>₹{{ rtrim(rtrim(number_format($i->unit_price, 4, '.', ','), '0'), '.') }}</td>
-                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ ucfirst($i->status) }}</span></td>
+                      <td><span class="seller-pill is-{{ $i->status }}" data-order-status="{{ $i->id }}">{{ \App\Models\OrderItem::statusLabel($i->status) }}</span></td>
                       <td><a class="seller-order-link" href="#" data-item="{{ $i->id }}">See Details</a></td>
                     </tr>
                   @empty
@@ -618,8 +635,7 @@
           </article>
 
           <!-- ===== Store Settings ===== -->
-          <article class="seller-panel" id="panel-store-settings" role="tabpanel" data-panel="store-settings" hidden>
-            <div class="seller-panel-head">
+          <article class="seller-panel" id="panel-store-settings" role="tabpanel" data-panel="store-settings" hidden>            <div class="seller-panel-head">
               <div>
                 <h2>Store Branding &amp; Profile</h2>
                 <p>Customize your public storefront, contact details, and business description.</p>
@@ -670,6 +686,35 @@
               </div>
             </form>
           </article>
+
+          <!-- ===== Brand Requests ===== -->
+          <article class="seller-panel" id="panel-brand-requests" role="tabpanel" data-panel="brand-requests" hidden>
+            <div class="seller-panel-head">
+              <div>
+                <h2>My Brand Requests</h2>
+                <p>Request a new brand if it is not in the brand dropdown. Admin will review and approve.</p>
+              </div>
+              <button type="button" class="seller-btn seller-btn-primary" id="newBrandRequestBtn">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Request New Brand
+              </button>
+            </div>
+            <div class="seller-table-wrap">
+              <table class="seller-table">
+                <thead>
+                  <tr>
+                    <th>Brand Name</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Admin Notes</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="brandRequestsBody">
+                  <tr><td colspan="5" class="seller-empty">Loading…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
         </div>
       </section>
     </main>
@@ -693,6 +738,42 @@
     </div>
 
     <div class="seller-toasts" id="sellerToasts" aria-live="polite"></div>
+
+    <!-- brand request modal -->
+    <div class="seller-modal" id="brandReqModal" hidden>
+      <div class="seller-modal-backdrop" id="brandReqModalBackdrop"></div>
+      <div class="seller-modal-card" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="brModalTitle">
+        <button type="button" class="seller-modal-close" id="closeBrandReqModal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        <h3 id="brModalTitle" style="margin:0 0 16px;">Request a New Brand</h3>
+        <form id="brandReqForm" enctype="multipart/form-data">
+          @csrf
+          <div class="seller-form-grid">
+            <div class="seller-field">
+              <label for="brName">Brand Name <span style="color:#dc2626">*</span></label>
+              <input type="text" id="brName" name="brand_name" maxlength="120" required placeholder="e.g. Aashirvaad">
+            </div>
+            <div class="seller-field">
+              <label for="brCategory">Category <span style="color:#dc2626">*</span></label>
+              <select id="brCategory" name="category_id" class="seller-select" required>
+                <option value="">Select category…</option>
+              </select>
+            </div>
+            <div class="seller-field full">
+              <label for="brDesc">Description <span class="hint">optional</span></label>
+              <textarea id="brDesc" name="description" maxlength="2000" rows="2" placeholder="Brief description of the brand…"></textarea>
+            </div>
+            <div class="seller-field full">
+              <label for="brLogo">Logo <span class="hint">optional · JPG/PNG/WEBP · max 2 MB</span></label>
+              <input type="file" id="brLogo" name="logo" accept="image/jpeg,image/png,image/webp">
+            </div>
+          </div>
+          <div class="seller-actions" style="margin-top:16px;">
+            <button type="submit" class="seller-btn seller-btn-primary" id="brSubmitBtn"><i class="fa-solid fa-paper-plane"></i> Submit Request</button>
+            <button type="button" class="seller-btn seller-btn-ghost" id="cancelBrandReqModal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <footer class="site-footer" id="footer">
       <div class="footer-card">
@@ -745,12 +826,16 @@
           product: @json(url('seller/products')),        // + /{uuid}[/section]
           children: @json(route('seller.categories.children')),
           categoryAttrs: @json(url('seller/categories')), // + /{id}/attributes
+          categoryBrands: @json(url('seller/categories')), // + /{id}/brands
           orders: @json(url('seller/orders')),            // + /{id}
           store: @json(route('seller.store.update')),
-          storeView: @json(route('seller.store'))
+          storeView: @json(route('seller.store')),
+          brandRequests: @json(route('seller.brand-requests.index')),
+          brandRequestStore: @json(route('seller.brand-requests.store'))
         }
       };
     </script>
+    @include('partials.notifications')
     <script src="{{ asset('js/cchub/ch-login.js') }}"></script>
     <script src="{{ asset('js/cchub/seller-order-retention.js') }}"></script>
     <script src="{{ asset('js/cchub/seller_page.js') }}"></script>
